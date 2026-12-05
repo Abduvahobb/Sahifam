@@ -1,6 +1,6 @@
 # Sahifam — bolalar uchun kitob javoni
 
-**Sahifam** — 3 yoshdan 14 yoshgacha bo‘lgan bolalar uchun bepul Android ilova. Unda 220 dan ortiq badiiy kitob bor: ertaklar, she’rlar, hikoyalar va sarguzasht kitoblari. Kitoblar yosh bo‘yicha to‘rt bo‘limga ajratilgan.
+**Sahifam** — 3 yoshdan 14 yoshgacha bo‘lgan bolalar uchun bepul Android ilova. Unda 260 dan ortiq badiiy kitob bor: ertaklar, she’rlar, hikoyalar va sarguzasht kitoblari. Kitoblar yosh bo‘yicha to‘rt bo‘limga ajratilgan.
 
 📥 **Yuklab olish:** [is.gd/sahifam](https://is.gd/sahifam) yoki [Releases](https://github.com/Abduvahobb/Sahifam/releases/latest) bo‘limidan **Sahifam.apk** (Android, 4 MB)
 
@@ -26,6 +26,7 @@
 - **Internetsiz o‘qish** — kitobni bir marta saqlasang, keyin internet kerak emas
 - **Qayerda to‘xtaganing** eslab qolinadi, “Davom ettiramiz” tugmasi bilan qaytasan
 - **Har kuni o‘qish seriyasi** va yutuqlar (100 sahifa, 3 kun ketma-ket…)
+- **Lotincha o‘qish** — kirill yozuvidagi 120 dan ortiq kitobni lotin yozuvida o‘qish mumkin
 - **Qidiruv** — kitob yoki muallif nomi bo‘yicha
 - **Qayta o‘rnatmasdan yangilanadi** — dizayn, matnlar va yangi kitoblar ilova ochilganda o‘zi keladi
 - **Reklama yo‘q**, hech qanday ma’lumot yig‘ilmaydi
@@ -58,4 +59,4 @@ Kitoblar [Ziyouz.com](https://n.ziyouz.com/kutubxona) elektron kutubxonasining o
 
 **Vahobjonov Abduvahob** — Sahifam va [Darsligim](https://is.gd/darsligimuz) (1–11-sinf darsliklari) ilovalari muallifi.
 
-Telegram: [@Vakhobov47](https://t.me/Vakhobov47) · Telefon: +998 91 911 10 12
+Telegram: [@Vakhobov47](https://t.me/Vakhobov47) · Telefon: +998 91 911 12 10
