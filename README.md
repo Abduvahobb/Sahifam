@@ -9,6 +9,9 @@
   <img src="docs/asosiy.png" width="200" alt="Bosh sahifa">
   <img src="docs/kitob.png" width="200" alt="Kitob oynasi">
   <img src="docs/javonim.png" width="200" alt="Javonim">
+  <img src="docs/ertak.png" width="200" alt="Ovozli ertak">
+  <img src="docs/viktorina.png" width="200" alt="Viktorina">
+  <img src="docs/sertifikat.png" width="200" alt="Sertifikat">
 </p>
 
 ## Yosh bo‘limlari
@@ -28,6 +31,12 @@
 - **Har kuni o‘qish seriyasi** va yutuqlar (100 sahifa, 3 kun ketma-ket…)
 - **Ovozli ertaklar** — o‘qishni bilmaydigan kichkintoylar uchun 420 ta ertak (“Bolalik kunlarimda” turkumi)
 - **Hammasi lotin yozuvida** — eski kirillcha nashrlar lotinchaga o‘girilgan
+- **Viktorina va sertifikat** — mashhur kitoblar bo‘yicha 5 savol, to‘g‘ri yechganga sertifikat
+- **Oylik “Yosh kitobxon” musobaqasi** — bronza, kumush, oltin medal va faxriy yorliq
+- **Stikerlar albomi** — har bir o‘qilgan kitob uchun yangi stiker
+- **Lug‘at** — notanish so‘zni bossang, ma’nosi chiqadi
+- **Uyqu taymeri** va **tungi rejim**
+- **Ingliz va rus tilidagi** bolalar kitoblari (Alisa, Piter Pen, Pushkin ertaklari…)
 - **Qidiruv** — kitob yoki muallif nomi bo‘yicha
 - **Qayta o‘rnatmasdan yangilanadi** — dizayn, matnlar va yangi kitoblar ilova ochilganda o‘zi keladi
 - **Reklama yo‘q**, hech qanday ma’lumot yig‘ilmaydi
