@@ -2,7 +2,7 @@
 
 **Sahifam** — 3 yoshdan 14 yoshgacha bo‘lgan bolalar uchun bepul Android ilova. Unda 220 dan ortiq badiiy kitob bor: ertaklar, she’rlar, hikoyalar va sarguzasht kitoblari. Kitoblar yosh bo‘yicha to‘rt bo‘limga ajratilgan.
 
-📥 **Yuklab olish:** [is.gd/sahifam](https://is.gd/sahifam) (Android, 4 MB)
+📥 **Yuklab olish:** [is.gd/sahifam](https://is.gd/sahifam) yoki [Releases](https://github.com/Abduvahobb/Sahifam/releases/latest) bo‘limidan **Sahifam.apk** (Android, 4 MB)
 
 <p>
   <img src="docs/kirish.png" width="200" alt="Kirish">

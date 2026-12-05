@@ -1,0 +1,30 @@
+name: Yuklab olish sahifasi (Releases)
+# Eng yangi Sahifam APK'ni (imzolangan, Kitobim repozitoriyasida yig'iladi) shu yerning Releases bo'limiga joylaydi
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  r:
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - name: Eng yangi APK
+        run: |
+          TAG=$(gh api "repos/Abduvahobb/Kitobim/releases?per_page=30" --jq '[.[]|select(.tag_name|startswith("sahifam-v"))][0].tag_name')
+          echo "TAG=$TAG" >> $GITHUB_ENV
+          mkdir out && cd out
+          gh release download "$TAG" --repo Abduvahobb/Kitobim --pattern 'Sahifam.apk' --pattern 'Sahifam.aab'
+          ls -la
+      - name: Releases'ga joylash
+        run: |
+          V=${TAG#sahifam-}
+          gh release view "$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && gh release upload "$V" out/* --clobber --repo "$GITHUB_REPOSITORY" || \
+          gh release create "$V" out/Sahifam.apk out/Sahifam.aab --repo "$GITHUB_REPOSITORY" --latest \
+            --title "Sahifam $V" \
+            --notes "📥 Android telefon uchun: **Sahifam.apk** faylini bosing va o'rnating.
+
+          Play Market uchun: Sahifam.aab.
+
+          3–14 yoshli bolalar uchun 220 dan ortiq bepul kitob. Muallif: Vahobjonov Abduvahob."
