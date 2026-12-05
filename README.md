@@ -26,7 +26,8 @@
 - **Internetsiz o‘qish** — kitobni bir marta saqlasang, keyin internet kerak emas
 - **Qayerda to‘xtaganing** eslab qolinadi, “Davom ettiramiz” tugmasi bilan qaytasan
 - **Har kuni o‘qish seriyasi** va yutuqlar (100 sahifa, 3 kun ketma-ket…)
-- **Lotincha o‘qish** — kirill yozuvidagi 120 dan ortiq kitobni lotin yozuvida o‘qish mumkin
+- **Ovozli ertaklar** — o‘qishni bilmaydigan kichkintoylar uchun 420 ta ertak (“Bolalik kunlarimda” turkumi)
+- **Hammasi lotin yozuvida** — eski kirillcha nashrlar lotinchaga o‘girilgan
 - **Qidiruv** — kitob yoki muallif nomi bo‘yicha
 - **Qayta o‘rnatmasdan yangilanadi** — dizayn, matnlar va yangi kitoblar ilova ochilganda o‘zi keladi
 - **Reklama yo‘q**, hech qanday ma’lumot yig‘ilmaydi
