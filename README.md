@@ -1,0 +1,61 @@
+# Sahifam — bolalar uchun kitob javoni
+
+**Sahifam** — 3 yoshdan 14 yoshgacha bo‘lgan bolalar uchun bepul Android ilova. Unda 220 dan ortiq badiiy kitob bor: ertaklar, she’rlar, hikoyalar va sarguzasht kitoblari. Kitoblar yosh bo‘yicha to‘rt bo‘limga ajratilgan.
+
+📥 **Yuklab olish:** [is.gd/sahifam](https://is.gd/sahifam) (Android, 4 MB)
+
+<p>
+  <img src="docs/kirish.png" width="200" alt="Kirish">
+  <img src="docs/asosiy.png" width="200" alt="Bosh sahifa">
+  <img src="docs/kitob.png" width="200" alt="Kitob oynasi">
+  <img src="docs/javonim.png" width="200" alt="Javonim">
+</p>
+
+## Yosh bo‘limlari
+
+| Yosh | Bo‘lim | Nimalar bor |
+|---|---|---|
+| 3–5 | Kichkintoylar | She’rlar, topishmoqlar, rasmli kitoblar |
+| 5–7 | Ertaklar olami | Xalq ertaklari, Andersen, Pushkin, Alibobo, Kalila va Dimna |
+| 7–10 | Hikoyalar | Pinokkio, Bilmasvoy, Maugli, Tom Soyer, Karlson |
+| 10–14 | Sarguzashtlar | Shum bola, Robinzon Kruzo, Xazinalar oroli, Kichkina shahzoda, O‘tkan kunlar |
+
+## Imkoniyatlar
+
+- **Oddiy kirish** — faqat ism va yosh, parol yoki SMS kerak emas
+- **Internetsiz o‘qish** — kitobni bir marta saqlasang, keyin internet kerak emas
+- **Qayerda to‘xtaganing** eslab qolinadi, “Davom ettiramiz” tugmasi bilan qaytasan
+- **Har kuni o‘qish seriyasi** va yutuqlar (100 sahifa, 3 kun ketma-ket…)
+- **Qidiruv** — kitob yoki muallif nomi bo‘yicha
+- **Qayta o‘rnatmasdan yangilanadi** — dizayn, matnlar va yangi kitoblar ilova ochilganda o‘zi keladi
+- **Reklama yo‘q**, hech qanday ma’lumot yig‘ilmaydi
+
+## Texnologiyalar
+
+- JavaScript, HTML, CSS — [Vite](https://vitejs.dev)
+- Android ilova — [Capacitor](https://capacitorjs.com)
+- PDF kitoblarni ko‘rsatish — [pdf.js](https://mozilla.github.io/pdf.js/)
+- Yangilanishlar — jsDelivr CDN
+
+## Tuzilishi
+
+```
+src/main.js      ekranlar: kirish, bosh sahifa, qidiruv, javon, muallif
+src/reader.js    PDF o‘quvchi
+src/config.js    muallif ma’lumotlari va yosh bo‘limlari
+public/catalog.json   kitoblar ro‘yxati
+tools/katalog.py      kitoblar ro‘yxatini yasash
+tools/live.mjs        qayta o‘rnatmasdan yangilanish
+```
+
+Ishga tushirish: `npm install`, keyin `npm run dev`.
+
+## Kitoblar manbasi
+
+Kitoblar [Ziyouz.com](https://n.ziyouz.com/kutubxona) elektron kutubxonasining ochiq nusxalaridan olinadi. Ilova fayllarni o‘zida saqlamaydi, faqat ochib beradi. Asarlarga mualliflik huquqi ularning mualliflari va nashriyotlariga tegishli.
+
+## Muallif
+
+**Vahobjonov Abduvahob** — Sahifam va [Darsligim](https://is.gd/darsligimuz) (1–11-sinf darsliklari) ilovalari muallifi.
+
+Telegram: [@Vakhobov47](https://t.me/Vakhobov47) · Telefon: +998 91 911 10 12
