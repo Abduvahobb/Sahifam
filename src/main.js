@@ -214,6 +214,7 @@ function challengeCard() {
   </section>`;
 }
 async function showCert(c) {
+  if (!store.cert(c.id)) store.addCert(c);
   const url = await drawCertificate(c);
   const el = document.createElement('div'); el.className = 'sheet-wrap in cert-wrap';
   el.innerHTML = `<div class="sheet cert-sheet" style="transform:none"><button class="icon-btn close" aria-label="Yopish">${I.close()}</button>
@@ -223,7 +224,7 @@ async function showCert(c) {
   el.onclick = (e) => { if (e.target === el) el.remove(); };
   el.querySelector('[data-c="save"]').onclick = () => saveImage(url, 'Sahifam-sertifikat-' + c.id + '.png').catch(() => toast('Saqlab bo‘lmadi'));
 }
-const certId = () => 'S-' + Date.now().toString(36).toUpperCase().slice(-6);
+const certId = () => 'S-' + Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2,'0')).join('').toUpperCase();
 const today2 = () => { const d = new Date(); return d.getDate() + '-' + OY[d.getMonth()] + ', ' + d.getFullYear(); };
 
 // ---------- Ota-onalar: o'qish vaqti, cheklov, reyting ----------
@@ -252,7 +253,7 @@ function checkLimit() {
     <p>Ko‘zlaringga dam ber. Ertaga yangi kitoblar seni kutadi!</p>
     <button class="btn big" data-l="ok">Yaxshi</button><button class="lnk" data-l="par">Ota-ona: yana 15 daqiqa</button></div>`;
   document.body.appendChild(el);
-  el.querySelector('[data-l="ok"]').onclick = () => { el.remove(); document.querySelectorAll('.treader, .reader, .player, .rd, .sheet-wrap').forEach((x) => x.remove()); route = 'home'; render(); };
+  el.querySelector('[data-l="ok"]').onclick = () => { el.remove(); document.querySelectorAll('.treader, .reader, .player').forEach(x => { const close = x.querySelector('[data-t="close"], [data-r="close"], [data-p="close"]'); if(close) close.click(); else x.remove(); }); document.querySelectorAll('.rd, .sheet-wrap').forEach(x => x.remove()); route = 'home'; render(); };
   el.querySelector('[data-l="par"]').onclick = () => parentGate(() => { unlockedUntil = Date.now() + 15 * 60000; el.remove(); });
   return true;
 }
@@ -568,7 +569,7 @@ function scrShelf() {
 
 function scrAuthor() {
   const tg = 'https://t.me/' + AUTHOR.telegram;
-  const tel = 'tel:' + AUTHOR.phone.replace(/\s/g, '');
+  const tel = AUTHOR.phone ? 'tel:' + AUTHOR.phone.replace(/\s/g, '') : '';
   $app.innerHTML = `<main class="page">
     <header class="bar-h"><h1>Muallif</h1></header>
     <section class="author">
@@ -577,7 +578,7 @@ function scrAuthor() {
       <p class="au-role">Sahifam va Darsligim ilovalari muallifi</p>
       <div class="au-btns">
         <a class="btn" href="${tg}" target="_blank" rel="noopener">${I.globe ? I.globe(20) : ''}Telegram: @${esc(AUTHOR.telegram)}</a>
-        <a class="btn ghost" href="${tel}">${I.phone(20)}${esc(AUTHOR.phone)}</a>
+        ${tel ? `<a class="btn ghost" href="${tel}">${I.phone(20)}${esc(AUTHOR.phone)}</a>` : ""}
       </div>
     </section>
     <section class="about">
@@ -615,11 +616,13 @@ function scrMe() {
       <div class="theme-row">${[['auto', 'Telefonga qarab'], ['light', '☀️ Kunduzgi'], ['dark', '🌙 Tungi']].map(([k, l]) => `<button type="button" class="chip ${theme() === k ? 'on' : ''}" data-theme="${k}">${l}</button>`).join('')}</div>
     </section>
     <section class="w-card flat"><h2>O‘quvchi profillari</h2><div class="chips">${store.profiles().map(p => `<button class="chip ${p.profileId === u.profileId ? "on" : ""}" data-profile="${esc(p.profileId)}">${esc(p.name)}</button>`).join("")}</div><button class="btn ghost" id="newProfile">Yangi profil</button></section>
+    ${store.certs.length ? `<section class="w-card flat"><h2>Sertifikatlarim</h2>${store.certs.map(c=>`<button class="btn ghost" data-cert-id="${esc(c.id)}">${esc(c.line || "Sertifikat")} · ${esc(c.date)}</button>`).join("")}<p>Mahalliy sertifikatlar — server orqali tasdiqlanmagan.</p></section>` : ""}
     <button class="par-entry" id="shareApp"><span>💌</span><div><b>Do‘stlarga ulashish</b><em>Sahifam havolasini yuborish</em></div>${I.back()}</button>
     <button class="par-entry" id="toPar"><span>👨‍👩‍👧</span><div><b>Ota-onalar bo‘limi</b><em>O‘qish vaqti, statistika, kunlik cheklov</em></div>${I.back()}</button>
   </main>`;
   $app.querySelector('#toPar').onclick = () => parentGate(() => { route = 'ota'; render(); });
   $app.querySelector('#shareApp').onclick = shareApp;
+  $app.querySelectorAll('[data-cert-id]').forEach(b=>b.onclick=()=>{const c=store.cert(b.dataset.certId);if(c)showCert(c);});
   $app.querySelectorAll('[data-profile]').forEach(b => b.onclick = () => parentGate(() => { if (store.selectProfile(b.dataset.profile)) { unlockedUntil = 0; sel = user().g; route = 'home'; render(); } }));
   $app.querySelector('#newProfile').onclick = () => parentGate(() => { store.logout(); unlockedUntil = 0; render(); });
   $app.querySelectorAll('[data-theme]').forEach((b) => b.onclick = () => { try { localStorage.setItem(THEME, b.dataset.theme); } catch (e) {} applyTheme(); $app.querySelectorAll('[data-theme]').forEach((x) => x.classList.toggle('on', x === b)); });
@@ -711,7 +714,7 @@ function openAudio(b) {
   const host = document.createElement('div');
   host.className = 'player';
   document.body.appendChild(host);
-  const audio = new Audio(); audio.preload = 'metadata';
+  const audio = new Audio(); audio.preload = 'metadata'; audio.hidden = true; document.body.appendChild(audio);
   let sleepMin = 0, sleepT = 0, speed = 1, objectUrl = '', generation = 0;
   const setSleep = () => {
     sleepMin = { 0: 10, 10: 20, 20: 30, 30: 0 }[sleepMin]; clearTimeout(sleepT);
@@ -757,7 +760,7 @@ function openAudio(b) {
     q('prev').onclick = () => { if (idx > 0) { savePosition(); idx--; show().then(() => { if(host.isConnected) audio.play().catch(() => {}); }); } };
     q('next').onclick = () => { if (idx < list.length - 1) { savePosition(); idx++; show().then(() => { if(host.isConnected) audio.play().catch(() => {}); }); } };
     q('seek').oninput = (e) => { if (audio.duration) audio.currentTime = (e.target.value / 1000) * audio.duration; };
-    q('close').onclick = () => { clearTimeout(sleepT); savePosition(); generation++; audio.pause(); audio.src = ''; if(objectUrl) URL.revokeObjectURL(objectUrl); host.remove(); render(); };
+    q('close').onclick = () => { clearTimeout(sleepT); savePosition(); generation++; audio.pause(); audio.src = ''; if(objectUrl) URL.revokeObjectURL(objectUrl); audio.remove(); host.remove(); render(); };
     q('sleep').onclick = setSleep;
   }
   audio.addEventListener('play', () => { const e = host.querySelector('[data-p="play"]'); if (e) e.textContent = '❚❚'; });
@@ -794,18 +797,20 @@ async function readText(b) {
   const body = host.querySelector('[data-t="body"]');
   const setFs = () => { body.style.fontSize = fs + 'px'; try { localStorage.setItem(FKEY, fs); } catch (e) {} };
   setFs();
-  const key = 'text:' + b.id;
+  const key = 'text:' + (catalog.version || 'local') + ':' + b.id;
   let text = null;
   try { text = await idbGet(key); } catch (e) {}
   if (!text) {
     try {
-      let r = await fetch(CDN + '/text/' + b.id + '.txt').catch(() => null);
+      let r = await fetch('./text/' + encodeURIComponent(b.id) + '.txt').catch(() => null);
+      if (!r || !r.ok) r = await fetch(CDN + '/text/' + encodeURIComponent(b.id) + '.txt').catch(() => null);
       if (!r || !r.ok) r = await fetch(LIVE_CDN + '/text/' + b.id + '.txt');
       if (!r.ok) throw new Error(r.status);
       text = await r.text();
       try { await idbSet(key, text); } catch (e) {}
     } catch (e) {
-      body.innerHTML = `<div class="reader-msg"><p>Matn yuklanmadi. Internetni tekshirib, qayta urinib ko‘ring.</p></div>`;
+      body.innerHTML = `<div class="reader-msg"><p>Matn yuklanmadi. Internetni tekshirib, qayta urinib ko‘ring.</p><button class="btn" data-retry>Qayta urinish</button></div>`;
+      body.querySelector('[data-retry]').onclick = () => { host.remove(); readText(b); };
     }
   }
   if (text) {
