@@ -1,6 +1,6 @@
 # Sahifam — bolalar uchun kitob javoni
 
-**Sahifam** — 3 yoshdan 14 yoshgacha bo‘lgan bolalar uchun bepul Android ilova. Unda 260 dan ortiq badiiy kitob bor: ertaklar, she’rlar, hikoyalar va sarguzasht kitoblari. Kitoblar yosh bo‘yicha to‘rt bo‘limga ajratilgan.
+**Sahifam** — 3 yoshdan 14 yoshgacha bo‘lgan bolalar uchun bepul Android ilova. Unda 340 dan ortiq kitob (shundan 61 tasi ingliz va rus tilida) va 420 ta ovozli ertak bor. Kitoblar yosh bo‘yicha to‘rt bo‘limga ajratilgan.
 
 📥 **Yuklab olish:** [is.gd/sahifam](https://is.gd/sahifam) yoki [Releases](https://github.com/Abduvahobb/Sahifam/releases/latest) bo‘limidan **Sahifam.apk** (Android, 4 MB)
 
@@ -12,7 +12,11 @@
   <img src="docs/ertak.png" width="200" alt="Ovozli ertak">
   <img src="docs/viktorina.png" width="200" alt="Viktorina">
   <img src="docs/sertifikat.png" width="200" alt="Sertifikat">
+  <img src="docs/ota-ona.png" width="200" alt="Ota-onalar bo‘limi">
+  <img src="docs/stikerlar.png" width="200" alt="Stikerlar">
+  <img src="docs/tungi.png" width="200" alt="Tungi rejim">
 </p>
+<p><img src="docs/planshet.png" width="620" alt="Planshetda"></p>
 
 ## Yosh bo‘limlari
 
@@ -34,6 +38,10 @@
 - **Viktorina va sertifikat** — mashhur kitoblar bo‘yicha 5 savol, to‘g‘ri yechganga sertifikat
 - **Oylik “Yosh kitobxon” musobaqasi** — bronza, kumush, oltin medal va faxriy yorliq
 - **Stikerlar albomi** — 48 ta rang-barang stiker: oddiy, noyob va afsonaviy
+- **Tungi rejim** — telefon sozlamasiga qarab yoki qo‘lda
+- **Planshet va yonga burilgan ekran** uchun moslashgan
+- **Do‘stlarga ulashish** tugmasi, Android **Orqaga** tugmasi to‘g‘ri ishlaydi
+- **Internetsiz** — saqlangan kitoblar internetsiz ochiladi, internet yo‘qligi ekranda ko‘rinadi
 - **Ota-onalar bo‘limi** — kunlik o‘qish vaqti, 7 kunlik grafik, kunlik cheklov (misol bilan himoyalangan)
 - **61 ta ingliz va rus tilidagi klassika** — Alisa, Piter Pen, Pushkin ertaklari, Kashtanka va boshqalar
 - **Lug‘at** — notanish so‘zni bossang, ma’nosi chiqadi
@@ -53,7 +61,10 @@
 ## Tuzilishi
 
 ```
-src/main.js      ekranlar: kirish, bosh sahifa, qidiruv, javon, muallif
+src/main.js      ekranlar: kirish, bosh sahifa, qidiruv, javon, muallif, ota-onalar
+src/stikerlar.js stikerlar albomi
+src/cert.js      sertifikat chizish
+src/store.js     o‘qish joyini eslab qolish
 src/reader.js    PDF o‘quvchi
 src/config.js    muallif ma’lumotlari va yosh bo‘limlari
 public/catalog.json   kitoblar ro‘yxati
@@ -62,6 +73,8 @@ tools/live.mjs        qayta o‘rnatmasdan yangilanish
 ```
 
 Ishga tushirish: `npm install`, keyin `npm run dev`.
+
+Android uchun: `npm run build`, `npx cap add android`, `npx cap sync android`, so‘ng Android Studio'da oching. Tayyor APK va AAB (Play Market uchun) har bir yangilanishda GitHub Actions orqali avtomatik yig‘iladi va imzolanadi.
 
 ## Kitoblar manbasi
 
@@ -73,4 +86,3 @@ Kitoblar [Ziyouz.com](https://n.ziyouz.com/kutubxona) elektron kutubxonasining o
 
 Telegram: [@Vakhobov47](https://t.me/Vakhobov47) · Telefon: +998 91 911 12 10
 
-<p><img src="docs/ota-ona.png" width="260"> <img src="docs/stikerlar.png" width="260"></p>
