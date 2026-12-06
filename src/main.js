@@ -62,8 +62,8 @@ const coverUrl = (b) => b.cover ? './covers/' + b.id + '.jpg' : '';
 // O'qish kunlari (ketma-ket kunlar seriyasi)
 const DKEY = 'sahifam:days';
 const today = () => dkey();
-function days() { try { return JSON.parse(localStorage.getItem(DKEY) || '[]'); } catch (e) { return []; } }
-function markDay() { const d = days(); if (!d.includes(today())) { d.push(today()); try { localStorage.setItem(DKEY, JSON.stringify(d.slice(-400))); } catch (e) {} } }
+function days() { try { return JSON.parse(localStorage.getItem(store.profileKey(DKEY)) || '[]'); } catch (e) { return []; } }
+function markDay() { const d = days(); if (!d.includes(today())) { d.push(today()); try { localStorage.setItem(store.profileKey(DKEY), JSON.stringify(d.slice(-400))); } catch (e) {} } }
 function streak() {
   const set = new Set(days()); let n = 0; const d = new Date();
   if (!set.has(dkey(d))) d.setDate(d.getDate() - 1);
@@ -180,11 +180,11 @@ function toast(msg) {
 const DONE = 'sahifam:done';
 const LEVELS = [{ n: 5, label: 'Bronza', color: '#C98A4B' }, { n: 10, label: 'Kumush', color: '#9AA6B8' }, { n: 20, label: 'Oltin', color: '#E8A200' }];
 const OY = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
-function doneMap() { try { return JSON.parse(localStorage.getItem(DONE) || '{}'); } catch (e) { return {}; } }
+function doneMap() { try { return JSON.parse(localStorage.getItem(store.profileKey(DONE)) || '{}'); } catch (e) { return {}; } }
 function markDone(id, kind) {
   const d = doneMap(); if (d[id]) return false;
   d[id] = { t: Date.now(), k: kind };
-  try { localStorage.setItem(DONE, JSON.stringify(d)); } catch (e) {}
+  try { localStorage.setItem(store.profileKey(DONE), JSON.stringify(d)); } catch (e) {}
   const k = earnSticker();
   syncScore();
   setTimeout(() => celebrate(k, kind === 'quiz' ? 'Viktorina yechildi!' : kind === 'audio' ? 'Ertak tinglandi!' : 'Kitob tugatildi!'), 300);
@@ -230,9 +230,9 @@ const today2 = () => { const d = new Date(); return d.getDate() + '-' + OY[d.get
 const PAR = 'sahifam:ota';
 const VQ = 'sahifam:vaqt';
 const dkey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-function par() { try { return Object.assign({ limit: 0, reyting: false, viloyat: '' }, JSON.parse(localStorage.getItem(PAR) || '{}')); } catch (e) { return { limit: 0, reyting: false, viloyat: '' }; } }
-function setPar(x) { try { localStorage.setItem(PAR, JSON.stringify(Object.assign(par(), x))); } catch (e) {} }
-function vaqt() { try { return JSON.parse(localStorage.getItem(VQ) || '{}'); } catch (e) { return {}; } }
+function par() { try { return Object.assign({ limit: 0, reyting: false, viloyat: '' }, JSON.parse(localStorage.getItem(store.profileKey(PAR)) || '{}')); } catch (e) { return { limit: 0, reyting: false, viloyat: '' }; } }
+function setPar(x) { try { localStorage.setItem(store.profileKey(PAR), JSON.stringify(Object.assign(par(), x))); } catch (e) {} }
+function vaqt() { try { return JSON.parse(localStorage.getItem(store.profileKey(VQ)) || '{}'); } catch (e) { return {}; } }
 const todaySec = () => vaqt()[dkey()] || 0;
 let unlockedUntil = 0;
 // O'qish/tinglash oynasi ochiq va ekran ko'rinib tursa, har 15 soniyada vaqt qo'shiladi
@@ -240,7 +240,7 @@ setInterval(() => {
   if (document.hidden || !document.querySelector('.treader, .reader, .player, .rd')) return;
   const v = vaqt(); const k = dkey(); v[k] = (v[k] || 0) + 15;
   Object.keys(v).sort().slice(0, -60).forEach((x) => delete v[x]);
-  try { localStorage.setItem(VQ, JSON.stringify(v)); } catch (e) {}
+  try { localStorage.setItem(store.profileKey(VQ), JSON.stringify(v)); } catch (e) {}
   checkLimit();
 }, 15000);
 function checkLimit() {
@@ -335,7 +335,7 @@ async function openQuiz(b) {
   function finish() {
     const pass = score >= Math.ceil(all.length * 0.8);
     if (pass) markDone('quiz:' + b.id, 'quiz');
-    try { const r = JSON.parse(localStorage.getItem('sahifam:quiz') || '{}'); r[b.id] = Math.max(r[b.id] || 0, score); localStorage.setItem('sahifam:quiz', JSON.stringify(r)); } catch (e) {}
+    try { const r = JSON.parse(localStorage.getItem(store.profileKey('sahifam:quiz')) || '{}'); r[b.id] = Math.max(r[b.id] || 0, score); localStorage.setItem(store.profileKey('sahifam:quiz'), JSON.stringify(r)); } catch (e) {}
     host.innerHTML = `<div class="reader-top"><button class="icon-btn" data-q="close" aria-label="Yopish">${I.close()}</button><div class="ttl"><b>Natija</b><span>${esc(b.title)}</span></div><span style="width:44px"></span></div>
       <div class="qz-body center"><div class="qz-stars">${'★'.repeat(score)}<s>${'★'.repeat(all.length - score)}</s></div>
       <h2>${score} / ${all.length}</h2><p>${pass ? 'Ajoyib! Kitobni diqqat bilan o‘qibsan. Sertifikatingni ol!' : 'Yaxshi urinish! Kitobni yana bir bor o‘qib, qayta urinib ko‘r.'}</p>
@@ -510,8 +510,8 @@ function scrSearch() {
   $app.querySelectorAll('[data-qg]').forEach((b) => b.onclick = () => { qGroup = b.dataset.qg; render(); });
 }
 
-function favorites() { try { return new Set(JSON.parse(localStorage.getItem('sahifam:favorites:' + (user()?.at || 'default')) || '[]')); } catch(e) { return new Set(); } }
-function toggleFavorite(id) { const f = favorites(); if(f.has(id)) f.delete(id); else f.add(id); try { localStorage.setItem('sahifam:favorites:' + (user()?.at || 'default'), JSON.stringify([...f])); } catch(e) { toast('Saqlab bo‘lmadi'); } return favorites().has(id); }
+function favorites() { try { return new Set(JSON.parse(localStorage.getItem(store.profileKey('sahifam:favorites')) || '[]')); } catch(e) { return new Set(); } }
+function toggleFavorite(id) { const f = favorites(); if(f.has(id)) f.delete(id); else f.add(id); try { localStorage.setItem(store.profileKey('sahifam:favorites'), JSON.stringify([...f])); } catch(e) { toast('Saqlab bo‘lmadi'); } return favorites().has(id); }
 function scrShelf() {
   const ids = byId();
   const reading = store.recent().filter((p) => ids[p.id]).map((p) => ids[p.id]);
@@ -590,11 +590,14 @@ function scrMe() {
     <section class="w-card flat"><span class="lbl">Ko‘rinish</span>
       <div class="theme-row">${[['auto', 'Telefonga qarab'], ['light', '☀️ Kunduzgi'], ['dark', '🌙 Tungi']].map(([k, l]) => `<button type="button" class="chip ${theme() === k ? 'on' : ''}" data-theme="${k}">${l}</button>`).join('')}</div>
     </section>
+    <section class="w-card flat"><h2>O‘quvchi profillari</h2><div class="chips">${store.profiles().map(p => `<button class="chip ${p.profileId === u.profileId ? "on" : ""}" data-profile="${esc(p.profileId)}">${esc(p.name)}</button>`).join("")}</div><button class="btn ghost" id="newProfile">Yangi profil</button></section>
     <button class="par-entry" id="shareApp"><span>💌</span><div><b>Do‘stlarga ulashish</b><em>Sahifam havolasini yuborish</em></div>${I.back()}</button>
     <button class="par-entry" id="toPar"><span>👨‍👩‍👧</span><div><b>Ota-onalar bo‘limi</b><em>O‘qish vaqti, statistika, kunlik cheklov</em></div>${I.back()}</button>
   </main>`;
   $app.querySelector('#toPar').onclick = () => parentGate(() => { route = 'ota'; render(); });
   $app.querySelector('#shareApp').onclick = shareApp;
+  $app.querySelectorAll('[data-profile]').forEach(b => b.onclick = () => parentGate(() => { if (store.selectProfile(b.dataset.profile)) { unlockedUntil = 0; sel = user().g; route = 'home'; render(); } }));
+  $app.querySelector('#newProfile').onclick = () => parentGate(() => { store.logout(); unlockedUntil = 0; render(); });
   $app.querySelectorAll('[data-theme]').forEach((b) => b.onclick = () => { try { localStorage.setItem(THEME, b.dataset.theme); } catch (e) {} applyTheme(); $app.querySelectorAll('[data-theme]').forEach((x) => x.classList.toggle('on', x === b)); });
   let age = u.g;
   $app.querySelectorAll('[data-age]').forEach((b) => b.onclick = () => { age = b.dataset.age; $app.querySelectorAll('[data-age]').forEach((x) => x.classList.toggle('on', x === b)); });
@@ -637,7 +640,7 @@ function openBook(id) {
   document.body.appendChild(sheet);
   quizData().then((Q) => {
     if (!Q[b.id]) return;
-    const best = (() => { try { return JSON.parse(localStorage.getItem('sahifam:quiz') || '{}')[b.id]; } catch (e) { return 0; } })();
+    const best = (() => { try { return JSON.parse(localStorage.getItem(store.profileKey('sahifam:quiz')) || '{}')[b.id]; } catch (e) { return 0; } })();
     const h = sheet.querySelector('[data-quiz]');
     h.innerHTML = `<button class="quiz-btn">🧩 Viktorina — 5 savol${best ? ` <em>eng yaxshi natija: ${best}/5</em>` : ''}</button>`;
     h.querySelector('button').onclick = () => { close(); openQuiz(b); };
