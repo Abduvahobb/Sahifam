@@ -12,7 +12,7 @@ jobs:
     steps:
       - name: Eng yangi APK
         run: |
-          TAG=$(gh api "repos/Abduvahobb/Kitobim/releases?per_page=30" --jq '[.[]|select(.tag_name|startswith("sahifam-v"))][0].tag_name')
+          TAG=$(gh api "repos/Abduvahobb/Kitobim/releases?per_page=100" --jq '[.[]|select(.tag_name|startswith("sahifam-v"))|.tag_name]|sort_by(split(".")|map(tonumber? // 0))|last')
           echo "TAG=$TAG" >> $GITHUB_ENV
           mkdir out && cd out
           gh release download "$TAG" --repo Abduvahobb/Kitobim --pattern 'Sahifam.apk' --pattern 'Sahifam.aab'
