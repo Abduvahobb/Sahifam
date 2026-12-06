@@ -10,7 +10,7 @@ import { I } from './icons.js';
 import { openReader, ensureSaved, esc } from './reader.js';
 import { APP, AUTHOR, GROUPS, REMOTE_CATALOG, LIVE_CDN } from './config.js';
 import { getJson } from './net.js';
-import { get as idbGet, set as idbSet } from 'idb-keyval';
+import { get as idbGet, set as idbSet, del as idbDel } from 'idb-keyval';
 import { drawCertificate, saveImage } from './cert.js';
 import { STICKERS, RARE, earned, earnSticker, stickerSvg } from './stikerlar.js';
 import { App } from '@capacitor/app';
@@ -712,7 +712,7 @@ function openAudio(b) {
   host.className = 'player';
   document.body.appendChild(host);
   const audio = new Audio(); audio.preload = 'metadata';
-  let sleepMin = 0, sleepT = 0, speed = 1;
+  let sleepMin = 0, sleepT = 0, speed = 1, objectUrl = '', generation = 0;
   const setSleep = () => {
     sleepMin = { 0: 10, 10: 20, 20: 30, 30: 0 }[sleepMin]; clearTimeout(sleepT);
     if (sleepMin) sleepT = setTimeout(() => { let v = 1; const f = setInterval(() => { v -= 0.1; audio.volume = Math.max(0, v); if (v <= 0) { clearInterval(f); audio.pause(); audio.volume = 1; toast('Xayrli tun! 🌙'); } }, 400); }, sleepMin * 60000);
@@ -720,7 +720,8 @@ function openAudio(b) {
   };
   let saveT = 0;
   const savePosition = () => { clearTimeout(saveT); if (Number.isFinite(audio.currentTime)) store.setAudioPos(list[idx].id, audio.currentTime); };
-  function show() {
+  async function show() {
+    const token = ++generation;
     const cur = list[idx]; const g = G[cur.g];
     host.style.setProperty('--gc', g.color); host.style.setProperty('--gs', g.soft);
     host.innerHTML = `<div class="reader-top"><button class="icon-btn" data-p="close" aria-label="Yopish">${I.back()}</button><div class="ttl"><b>Ovozli ertak</b><span>${idx + 1} / ${list.length}</span></div><span style="width:44px"></span></div>
@@ -737,20 +738,26 @@ function openAudio(b) {
         </div>
         <div class="chips"><button class="chip" data-p="rew">−15 s</button><button class="chip" data-p="speed">${speed}×</button><button class="chip" data-p="fwd">+15 s</button><button class="chip" data-p="fav">${favorites().has(cur.id) ? "♥" : "♡"}</button></div>
         <button class="sleep" data-p="sleep">🌙 Uyqu taymeri: ${sleepMin ? sleepMin + ' daqiqa' : 'o‘chiq'}</button>
-        <p class="pl-msg" data-p="msg"></p>
+        <button class="btn ghost" data-p="offline">Oflayn saqlash</button><p class="pl-msg" data-p="msg"></p>
       </div>`;
     const q = (k) => host.querySelector('[data-p="' + k + '"]');
-    audio.src = cur.audio; audio.playbackRate = speed;
+    audio.pause(); if(objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = ''; }
+    let cached; try { cached = await idbGet('audio:' + cur.id); } catch(e) {}
+    if(token !== generation || !host.isConnected) return;
+    if(cached instanceof Blob) objectUrl = URL.createObjectURL(cached);
+    audio.src = objectUrl || cur.audio; audio.playbackRate = speed;
+    q('offline').textContent = cached ? 'Oflayn nusxani o‘chirish' : 'Oflayn saqlash';
+    q('offline').onclick = async () => { const button = q('offline'); button.disabled = true; try { if(cached) { await idbDel('audio:' + cur.id); cached = null; } else { const r = await fetch(cur.audio); if(!r.ok) throw Error(r.status); const blob = await r.blob(); if(blob.size > 50*1024*1024 || !blob.size) throw Error('size'); await idbSet('audio:' + cur.id, blob); cached = blob; } button.textContent = cached ? 'Oflayn nusxani o‘chirish' : 'Oflayn saqlash'; } catch(e) { toast('Audio saqlanmadi. Internet yoki manba ruxsatini tekshiring.'); } finally { button.disabled=false; } };
     q('rew').onclick = () => { audio.currentTime = Math.max(0, audio.currentTime - 15); };
     q('fwd').onclick = () => { if (Number.isFinite(audio.duration)) audio.currentTime = Math.min(audio.duration, audio.currentTime + 15); };
     q('speed').onclick = () => { const speeds = [0.75, 1, 1.25, 1.5, 2]; speed = speeds[(speeds.indexOf(speed)+1)%speeds.length]; audio.playbackRate = speed; q('speed').textContent = speed + '×'; };
     q('fav').onclick = () => { q('fav').textContent = toggleFavorite(cur.id) ? '♥' : '♡'; };
     const pos = store.audioPos(cur.id); if (pos) audio.addEventListener('loadedmetadata', () => { if (list[idx].id === cur.id && Number.isFinite(audio.duration)) audio.currentTime = Math.min(pos, audio.duration); }, { once: true });
     q('play').onclick = () => { if (audio.paused) audio.play().catch(() => { q('msg').textContent = 'Ovoz yuklanmadi. Internetni tekshiring.'; }); else audio.pause(); };
-    q('prev').onclick = () => { if (idx > 0) { savePosition(); idx--; show(); audio.play().catch(() => {}); } };
-    q('next').onclick = () => { if (idx < list.length - 1) { savePosition(); idx++; show(); audio.play().catch(() => {}); } };
+    q('prev').onclick = () => { if (idx > 0) { savePosition(); idx--; show().then(() => { if(host.isConnected) audio.play().catch(() => {}); }); } };
+    q('next').onclick = () => { if (idx < list.length - 1) { savePosition(); idx++; show().then(() => { if(host.isConnected) audio.play().catch(() => {}); }); } };
     q('seek').oninput = (e) => { if (audio.duration) audio.currentTime = (e.target.value / 1000) * audio.duration; };
-    q('close').onclick = () => { clearTimeout(sleepT); savePosition(); audio.pause(); audio.src = ''; host.remove(); render(); };
+    q('close').onclick = () => { clearTimeout(sleepT); savePosition(); generation++; audio.pause(); audio.src = ''; if(objectUrl) URL.revokeObjectURL(objectUrl); host.remove(); render(); };
     q('sleep').onclick = setSleep;
   }
   audio.addEventListener('play', () => { const e = host.querySelector('[data-p="play"]'); if (e) e.textContent = '❚❚'; });
@@ -764,9 +771,8 @@ function openAudio(b) {
     if (t1) t1.textContent = fmt(audio.currentTime);
     clearTimeout(saveT); const id = list[idx].id, position = audio.currentTime; saveT = setTimeout(() => store.setAudioPos(id, position), 1000);
   });
-  audio.addEventListener('ended', () => { clearTimeout(saveT); store.setAudioPos(list[idx].id, 0); markDone(list[idx].id, 'audio'); if (idx < list.length - 1) { idx++; show(); audio.play().catch(() => {}); } });
-  show();
-  audio.play().catch(() => {});
+  audio.addEventListener('ended', () => { clearTimeout(saveT); store.setAudioPos(list[idx].id, 0); markDone(list[idx].id, 'audio'); if (idx < list.length - 1) { idx++; show().then(() => { if(host.isConnected) audio.play().catch(() => {}); }); } });
+  show().then(() => { if(host.isConnected) audio.play().catch(() => {}); });
 }
 
 // Lotincha matnli o'quvchi: kirill yozuvidagi kitob matni lotinga o'girilgan
