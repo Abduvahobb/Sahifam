@@ -1,5 +1,9 @@
 # Sahifam — bolalar uchun kitob javoni
 
+<p><img src="docs/logo.png" width="380" alt="Sahifam logosi"></p>
+
+**Logo ma’nosi:** kitoblar — zinapoya. Har bir o‘qilgan kitob bolani bir pog‘ona yuqoriga ko‘taradi va u orzusi — yulduzga yetadi.
+
 **Sahifam** — 3 yoshdan 14 yoshgacha bo‘lgan bolalar uchun bepul Android ilova. Unda 340 dan ortiq kitob (shundan 61 tasi ingliz va rus tilida) va 420 ta ovozli ertak bor. Kitoblar yosh bo‘yicha to‘rt bo‘limga ajratilgan.
 
 📥 **Yuklab olish:** [is.gd/sahifam](https://is.gd/sahifam) yoki [Releases](https://github.com/Abduvahobb/Sahifam/releases/latest) bo‘limidan **Sahifam.apk** (Android, 4 MB)
