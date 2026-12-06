@@ -33,7 +33,9 @@
 - **Hammasi lotin yozuvida** — eski kirillcha nashrlar lotinchaga o‘girilgan
 - **Viktorina va sertifikat** — mashhur kitoblar bo‘yicha 5 savol, to‘g‘ri yechganga sertifikat
 - **Oylik “Yosh kitobxon” musobaqasi** — bronza, kumush, oltin medal va faxriy yorliq
-- **Stikerlar albomi** — har bir o‘qilgan kitob uchun yangi stiker
+- **Stikerlar albomi** — 48 ta rang-barang stiker: oddiy, noyob va afsonaviy
+- **Ota-onalar bo‘limi** — kunlik o‘qish vaqti, 7 kunlik grafik, kunlik cheklov (misol bilan himoyalangan)
+- **61 ta ingliz va rus tilidagi klassika** — Alisa, Piter Pen, Pushkin ertaklari, Kashtanka va boshqalar
 - **Lug‘at** — notanish so‘zni bossang, ma’nosi chiqadi
 - **Uyqu taymeri** va **tungi rejim**
 - **Ingliz va rus tilidagi** bolalar kitoblari (Alisa, Piter Pen, Pushkin ertaklari…)
@@ -70,3 +72,5 @@ Kitoblar [Ziyouz.com](https://n.ziyouz.com/kutubxona) elektron kutubxonasining o
 **Vahobjonov Abduvahob** — Sahifam va [Darsligim](https://is.gd/darsligimuz) (1–11-sinf darsliklari) ilovalari muallifi.
 
 Telegram: [@Vakhobov47](https://t.me/Vakhobov47) · Telefon: +998 91 911 12 10
+
+<p><img src="docs/ota-ona.png" width="260"> <img src="docs/stikerlar.png" width="260"></p>
