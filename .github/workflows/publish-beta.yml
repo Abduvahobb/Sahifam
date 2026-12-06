@@ -16,7 +16,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh run download 47619467704 -n sahifam-debug-apk -D apk
+          gh run download 47620614368 -n sahifam-debug-apk -D apk
           file="$(find apk -type f -name '*.apk' -print -quit)"
           test -n "$file"
           unzip -t "$file" >/dev/null
@@ -30,5 +30,5 @@ jobs:
           cat badging.txt
           grep -q 'application-icon-' badging.txt
           python -c 'import re,sys,zipfile; s=open("badging.txt").read(); paths=re.findall(r"application-icon-[0-9]+:\x27([^\x27]+)\x27",s); z=zipfile.ZipFile(sys.argv[1]); assert paths and all(p in z.namelist() for p in paths), paths' "$file"
-          cp "$file" Sahifam-v1.1.1-beta.2.apk
-          gh release create v1.1.1-beta.2 --target 027b0e221c049e0166830c2808e9c93fd310d5ba --prerelease --title "Sahifam v1.1.1 beta 2" --notes "Android debug sinov versiyasi. Rasmiy reliz emas; qurilma sinovi va kontent huquqlari tekshiruvi hali zarur." Sahifam-v1.1.1-beta.2.apk
+          cp "$file" Sahifam-v1.1.1-beta.3.apk
+          gh release create v1.1.1-beta.3 --target 14c961cef488bfd0ccf29dffc196c8a17aae09e9 --prerelease --title "Sahifam v1.1.1 beta 3" --notes "Android debug sinov versiyasi. Rasmiy reliz emas; qurilma sinovi va kontent huquqlari tekshiruvi hali zarur." Sahifam-v1.1.1-beta.3.apk
