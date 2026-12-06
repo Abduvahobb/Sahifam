@@ -31,4 +31,13 @@ jobs:
           grep -q 'application-icon-' badging.txt
           python -c 'import re,sys,zipfile; s=open("badging.txt").read(); paths=re.findall(r"application-icon-[0-9]+:\x27([^\x27]+)\x27",s); z=zipfile.ZipFile(sys.argv[1]); assert paths and all(p in z.namelist() for p in paths), paths' "$file"
           cp "$file" Sahifam-v1.1.1-beta.3.apk
-          gh release create v1.1.1-beta.3 --target 14c961cef488bfd0ccf29dffc196c8a17aae09e9 --prerelease --title "Sahifam v1.1.1 beta 3" --notes "Android debug sinov versiyasi. Rasmiy reliz emas; qurilma sinovi va kontent huquqlari tekshiruvi hali zarur." Sahifam-v1.1.1-beta.3.apk
+          tag=v1.1.1-beta.3
+          asset=Sahifam-v1.1.1-beta.3.apk
+          digest="sha256:$(sha256sum "$asset" | cut -d' ' -f1)"
+          existing=$(gh release view "$tag" --json assets --jq ".assets[] | select(.name == \"$asset\") | .digest")
+          if [ -z "$existing" ]; then
+            gh release upload "$tag" "$asset"
+          fi
+          uploaded=$(gh release view "$tag" --json assets --jq ".assets[] | select(.name == \"$asset\") | .digest")
+          test "$uploaded" = "$digest"
+          gh release edit "$tag" --draft=false --prerelease --latest=false
