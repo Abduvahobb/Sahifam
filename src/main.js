@@ -309,7 +309,10 @@ async function quizData() {
   return QUIZ;
 }
 async function openQuiz(b) {
-  const all = (await quizData())[b.id]; if (!all) return;
+  const raw = (await quizData())[b.id]; if (!Array.isArray(raw) || !raw.length) return;
+  const shuffle = (a) => { a = [...a]; for (let j = a.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [a[j], a[k]] = [a[k], a[j]]; } return a; };
+  const all = shuffle(raw.filter(q => Array.isArray(q.a) && Number.isInteger(q.c) && q.c >= 0 && q.c < q.a.length)).map(q => { const order = shuffle(q.a.map((_, k) => k)); return {...q, a: order.map(k => q.a[k]), c: order.indexOf(q.c)}; });
+  if (!all.length) return;
   const g = G[b.g]; let i = 0, score = 0;
   const host = document.createElement('div'); host.className = 'quiz'; host.style.setProperty('--gc', g.color); host.style.setProperty('--gs', g.soft);
   document.body.appendChild(host);
@@ -326,11 +329,11 @@ async function openQuiz(b) {
       const k = +bt.dataset.k; const ok = k === q.c; if (ok) score++;
       host.querySelectorAll('.qz-a').forEach((x) => { x.disabled = true; if (+x.dataset.k === q.c) x.classList.add('ok'); });
       if (!ok) bt.classList.add('no');
-      setTimeout(() => { i++; step(); }, ok ? 700 : 1400);
+      setTimeout(() => { if (host.isConnected) { i++; step(); } }, ok ? 700 : 1400);
     });
   }
   function finish() {
-    const pass = score >= 4;
+    const pass = score >= Math.ceil(all.length * 0.8);
     if (pass) markDone('quiz:' + b.id, 'quiz');
     try { const r = JSON.parse(localStorage.getItem('sahifam:quiz') || '{}'); r[b.id] = Math.max(r[b.id] || 0, score); localStorage.setItem('sahifam:quiz', JSON.stringify(r)); } catch (e) {}
     host.innerHTML = `<div class="reader-top"><button class="icon-btn" data-q="close" aria-label="Yopish">${I.close()}</button><div class="ttl"><b>Natija</b><span>${esc(b.title)}</span></div><span style="width:44px"></span></div>
@@ -499,7 +502,7 @@ function scrSearch() {
       ${GROUPS.map((g) => `<button class="chip ${qGroup === g.id ? 'on' : ''}" data-qg="${g.id}" style="--gc:${g.color}">${g.age} yosh</button>`).join('')}
     </div>
     <p class="count">${res.length} ta kitob</p>
-    <div class="grid">${res.slice(0, 120).map(card).join('')}</div>
+    <div class="grid">${res.map(card).join('')}</div>
     ${res.length ? '' : `<div class="empty"><b>Hech narsa topilmadi</b><span>Boshqa so‘z bilan qidirib ko‘ring.</span></div>`}
   </main>${nav('search')}`;
   const inp = $app.querySelector('#q');
@@ -507,6 +510,8 @@ function scrSearch() {
   $app.querySelectorAll('[data-qg]').forEach((b) => b.onclick = () => { qGroup = b.dataset.qg; render(); });
 }
 
+function favorites() { try { return new Set(JSON.parse(localStorage.getItem('sahifam:favorites:' + (user()?.at || 'default')) || '[]')); } catch(e) { return new Set(); } }
+function toggleFavorite(id) { const f = favorites(); if(f.has(id)) f.delete(id); else f.add(id); try { localStorage.setItem('sahifam:favorites:' + (user()?.at || 'default'), JSON.stringify([...f])); } catch(e) { toast('Saqlab bo‘lmadi'); } return favorites().has(id); }
 function scrShelf() {
   const ids = byId();
   const reading = store.recent().filter((p) => ids[p.id]).map((p) => ids[p.id]);
@@ -530,6 +535,7 @@ function scrShelf() {
     <section class="badges"><h2>Yutuqlarim</h2>
       <div class="bd-row">${badges.map(([n, l, ok]) => `<div class="bd ${ok ? 'ok' : ''}"><i>${ok ? '★' : '☆'}</i><span>${l}</span></div>`).join('')}</div>
     </section>
+    ${favorites().size ? shelf('Sevimli kitoblar', [...favorites()].map(id => ids[id]).filter(Boolean)) : ''}
     ${reading.length ? `<section class="shelf"><div class="shelf-h"><h2>O‘qiyotganlarim</h2></div><div class="grid">${reading.map(card).join('')}</div></section>` : ''}
     ${saved.length ? `<section class="shelf"><div class="shelf-h"><h2>Telefonga saqlanganlar</h2></div><div class="grid">${saved.map(card).join('')}</div></section>` : ''}
     ${!reading.length && !saved.length ? `<div class="empty"><b>Javon hozircha bo‘sh</b><span>Biror kitobni ochsang, u shu yerda turadi.</span><button class="btn" data-go="home">Kitob tanlash</button></div>` : ''}
@@ -624,6 +630,7 @@ function openBook(id) {
       <button class="btn ghost" data-a="read">Asl kitobni ochish (PDF)</button>` : `<button class="btn big" data-a="read">${p && p.page ? 'Davom ettirish' : 'O‘qishni boshlash'}</button>`}
       ${b.kind === 'text' ? '' : `<button class="btn ghost" data-a="save">${store.isSaved(b.id) ? 'Telefonda saqlangan ✓' : 'Telefonga saqlash'}</button>`}
     </div>
+    <button class="btn ghost" data-a="favorite">${favorites().has(b.id) ? "♥ Sevimlilardan olib tashlash" : "♡ Sevimlilarga qo‘shish"}</button>
     <div data-quiz></div>
     <p class="src">${b.lang === 'en' ? 'Manba: Project Gutenberg' : b.lang === 'ru' ? 'Manba: Vikiteka (ru.wikisource.org)' : 'Manba: Ziyouz.com kutubxonasi'}</p>
   </div>`;
@@ -639,6 +646,8 @@ function openBook(id) {
   const close = () => { sheet.classList.remove('in'); setTimeout(() => sheet.remove(), 220); };
   sheet.onclick = (e) => { if (e.target === sheet) close(); };
   sheet.querySelector('.close').onclick = close;
+  const fav = sheet.querySelector('[data-a="favorite"]');
+  fav.onclick = () => { fav.textContent = toggleFavorite(b.id) ? '♥ Sevimlilardan olib tashlash' : '♡ Sevimlilarga qo‘shish'; render(); };
   const rd = sheet.querySelector('[data-a="read"]');
   if (rd) rd.onclick = () => { close(); read(b); };
   const tx = sheet.querySelector('[data-a="text"]');
@@ -676,7 +685,7 @@ function openAudio(b) {
   host.className = 'player';
   document.body.appendChild(host);
   const audio = new Audio(); audio.preload = 'metadata';
-  let sleepMin = 0, sleepT = 0;
+  let sleepMin = 0, sleepT = 0, speed = 1;
   const setSleep = () => {
     sleepMin = { 0: 10, 10: 20, 20: 30, 30: 0 }[sleepMin]; clearTimeout(sleepT);
     if (sleepMin) sleepT = setTimeout(() => { let v = 1; const f = setInterval(() => { v -= 0.1; audio.volume = Math.max(0, v); if (v <= 0) { clearInterval(f); audio.pause(); audio.volume = 1; toast('Xayrli tun! 🌙'); } }, 400); }, sleepMin * 60000);
@@ -699,11 +708,16 @@ function openAudio(b) {
           <button class="pl-play" data-p="play" aria-label="Tinglash">▶</button>
           <button class="icon-btn" data-p="next" aria-label="Keyingi">${I.right(30)}</button>
         </div>
+        <div class="chips"><button class="chip" data-p="rew">−15 s</button><button class="chip" data-p="speed">${speed}×</button><button class="chip" data-p="fwd">+15 s</button><button class="chip" data-p="fav">${favorites().has(cur.id) ? "♥" : "♡"}</button></div>
         <button class="sleep" data-p="sleep">🌙 Uyqu taymeri: ${sleepMin ? sleepMin + ' daqiqa' : 'o‘chiq'}</button>
         <p class="pl-msg" data-p="msg"></p>
       </div>`;
     const q = (k) => host.querySelector('[data-p="' + k + '"]');
-    audio.src = cur.audio;
+    audio.src = cur.audio; audio.playbackRate = speed;
+    q('rew').onclick = () => { audio.currentTime = Math.max(0, audio.currentTime - 15); };
+    q('fwd').onclick = () => { if (Number.isFinite(audio.duration)) audio.currentTime = Math.min(audio.duration, audio.currentTime + 15); };
+    q('speed').onclick = () => { const speeds = [0.75, 1, 1.25, 1.5, 2]; speed = speeds[(speeds.indexOf(speed)+1)%speeds.length]; audio.playbackRate = speed; q('speed').textContent = speed + '×'; };
+    q('fav').onclick = () => { q('fav').textContent = toggleFavorite(cur.id) ? '♥' : '♡'; };
     const pos = store.audioPos(cur.id); if (pos) audio.addEventListener('loadedmetadata', () => { if (list[idx].id === cur.id && Number.isFinite(audio.duration)) audio.currentTime = Math.min(pos, audio.duration); }, { once: true });
     q('play').onclick = () => { if (audio.paused) audio.play().catch(() => { q('msg').textContent = 'Ovoz yuklanmadi. Internetni tekshiring.'; }); else audio.pause(); };
     q('prev').onclick = () => { if (idx > 0) { savePosition(); idx--; show(); audio.play().catch(() => {}); } };
