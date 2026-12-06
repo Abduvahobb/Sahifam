@@ -260,6 +260,28 @@ function checkLimit() {
 // Ota-ona darvozasi: bola yecha olmaydigan ko'paytirish misoli
 // Device-wide parent PIN: never store the PIN itself.
 const PARENT_PIN = 'sahifam:parent-pin-v1';
+// Export only reading metadata, never credentials or parent controls.
+const backupKeys = ['sahifam:days','sahifam:done','sahifam:vaqt','sahifam:quiz','sahifam:stik','sahifam:favorites'];
+function exportReading() {
+  const extra = Object.fromEntries(backupKeys.map(k=>[k, JSON.parse(localStorage.getItem(store.profileKey(k)) || 'null')]));
+  const backup = {format:'sahifam-reading',version:1,progress:store.recent(),certs:store.certs,extra};
+  const url = URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:'application/json'}));
+  const a=document.createElement('a'); a.href=url;a.download='sahifam-backup.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+async function importReading(file) {
+  if(!file || file.size>2*1024*1024) throw Error('size');
+  const b=JSON.parse(await file.text());
+  if(b.format!=='sahifam-reading'||b.version!==1||!Array.isArray(b.progress))throw Error('format');
+  const valid=byId();
+  for(const p of b.progress) {
+    if(!p || !Object.prototype.hasOwnProperty.call(valid,p.id)||!Number.isInteger(p.page)||!Number.isInteger(p.pages)||p.pages<1||p.pages>100000||p.page<0||p.page>p.pages)continue;
+    const visited=Array.isArray(p.visited)?[...new Set(p.visited.filter(n=>Number.isInteger(n)&&n>0&&n<=p.pages))]:[];
+    store.setProgress(p.id,{page:p.page,pages:p.pages,mode:p.mode==='text'?'text':'pdf',title:valid[p.id].title,visited});
+  }
+  // Never restore awards, scores or parental settings from user-editable files.
+  toast('O‘qish joylari tiklandi');render();
+}
+
 async function parentDigest(pin, salt) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits({name:'PBKDF2', salt:new Uint8Array(salt), iterations:210000, hash:'SHA-256'}, key, 256);
@@ -318,6 +340,10 @@ function scrParents() {
       <div class="p-opts">${[0, 15, 30, 45, 60, 90].map((m) => `<button class="chip ${p.limit === m ? 'on' : ''}" data-lim="${m}">${m ? m + ' daqiqa' : 'Cheklovsiz'}</button>`).join('')}</div>
     </section>
   </main>`;
+  const backup = document.createElement('section');backup.className='p-card';backup.innerHTML='<h2>Zaxira nusxa</h2><p>O‘qish ma’lumotlarini faylga saqlash. Tiklash faqat kitobdagi o‘qish joylarini qaytaradi.</p><button class="btn" data-export>Eksport</button><label class="btn ghost">Tiklash<input type="file" accept=".json,application/json" data-import></label>';
+  $app.querySelector('main').appendChild(backup);
+  backup.querySelector('[data-export]').onclick=()=>{try{exportReading();}catch(e){toast('Eksport amalga oshmadi');}};
+  backup.querySelector('[data-import]').onchange=e=>importReading(e.target.files[0]).catch(()=>toast('Zaxira fayli yaroqsiz'));
   $app.querySelectorAll('[data-lim]').forEach((b) => b.onclick = () => { setPar({ limit: +b.dataset.lim }); unlockedUntil = 0; scrParents(); toast('Saqlandi'); });
 }
 // Oylik reyting (Top 3) — muallif ruxsat bergach yoqiladi (ota-ona ruxsati bilan)
