@@ -1,3 +1,4 @@
+import { store } from './store.js';
 // Stikerlar albomi: 48 ta stiker, uch xil nodirlik, har biri o'z rangi va shaklida
 // Stikerlar: [rasm, nom, nodirlik 0-oddiy 1-noyob 2-afsonaviy, fon rangi, shakl]
 export const STICKERS = [
@@ -16,15 +17,15 @@ export const STICKERS = [
 ];
 export const RARE = ['Oddiy', 'Noyob', 'Afsonaviy'];
 // Yutilgan stikerlar: tasodifiy, lekin noyoblari kamroq tushadi
-export function earned() { try { return JSON.parse(localStorage.getItem('sahifam:stik') || '[]'); } catch (e) { return []; } }
+export function earned() { try { return JSON.parse(localStorage.getItem(store.profileKey('sahifam:stik')) || '[]'); } catch (e) { return []; } }
 // Eski versiyadagi yutuqlar yo'qolmasin: tugatilgan kitoblar soniga teng stiker beramiz
-try { if (localStorage.getItem('sahifam:stik') == null) { localStorage.setItem('sahifam:stik', '[]'); const n = Object.keys(JSON.parse(localStorage.getItem('sahifam:done') || '{}')).length; for (let k = 0; k < n; k++) earnSticker(); } } catch (e) {}
+try { if (localStorage.getItem(store.profileKey('sahifam:stik')) == null) { localStorage.setItem(store.profileKey('sahifam:stik'), '[]'); const n = Object.keys(JSON.parse(localStorage.getItem(store.profileKey('sahifam:done')) || '{}')).length; for (let k = 0; k < n; k++) earnSticker(); } } catch (e) {}
 export function earnSticker() {
   const have = new Set(earned()); const free = STICKERS.map((_, k) => k).filter((k) => !have.has(k));
   if (!free.length) return null;
   const w = free.map((k) => [10, 4, 1][STICKERS[k][2]]); let r = Math.random() * w.reduce((a, b) => a + b, 0);
   let pick = free[0]; for (let k = 0; k < free.length; k++) { r -= w[k]; if (r <= 0) { pick = free[k]; break; } }
-  const list = earned(); list.push(pick); try { localStorage.setItem('sahifam:stik', JSON.stringify(list)); } catch (e) {}
+  const list = earned(); list.push(pick); try { localStorage.setItem(store.profileKey('sahifam:stik'), JSON.stringify(list)); } catch (e) {}
   return pick;
 }
 export function stickerSvg(k, locked) {

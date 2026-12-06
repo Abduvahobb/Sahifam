@@ -1,0 +1,43 @@
+name: Publish verified beta artifact
+on:
+  push:
+    branches: ['fix/quality-2026-12']
+    paths: ['.github/workflows/publish-beta.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download previously successful build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh run download 47620614368 -n sahifam-debug-apk -D apk
+          file="$(find apk -type f -name '*.apk' -print -quit)"
+          test -n "$file"
+          unzip -t "$file" >/dev/null
+          unzip -Z1 "$file" | grep -E 'res/.*(launcher|mipmap)' > icon-entries.txt || true
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          signer="$(find "$SDK/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          test -n "$signer"
+          "$signer" verify --verbose "$file"
+          aapt="$(dirname "$signer")/aapt"
+          "$aapt" dump badging "$file" > badging.txt
+          cat badging.txt
+          grep -q 'application-icon-' badging.txt
+          python -c 'import re,sys,zipfile; s=open("badging.txt").read(); paths=re.findall(r"application-icon-[0-9]+:\x27([^\x27]+)\x27",s); z=zipfile.ZipFile(sys.argv[1]); assert paths and all(p in z.namelist() for p in paths), paths' "$file"
+          cp "$file" Sahifam-v1.1.1-beta.3.apk
+          tag=v1.1.1-beta.3
+          asset=Sahifam-v1.1.1-beta.3.apk
+          digest="sha256:$(sha256sum "$asset" | cut -d' ' -f1)"
+          existing=$(gh release view "$tag" --json assets --jq ".assets[] | select(.name == \"$asset\") | .digest")
+          if [ -z "$existing" ]; then
+            gh release upload "$tag" "$asset"
+          fi
+          uploaded=$(gh release view "$tag" --json assets --jq ".assets[] | select(.name == \"$asset\") | .digest")
+          test "$uploaded" = "$digest"
+          gh release edit "$tag" --draft=false --prerelease --latest=false

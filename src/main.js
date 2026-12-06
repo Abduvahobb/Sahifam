@@ -10,7 +10,7 @@ import { I } from './icons.js';
 import { openReader, ensureSaved, esc } from './reader.js';
 import { APP, AUTHOR, GROUPS, REMOTE_CATALOG, LIVE_CDN } from './config.js';
 import { getJson } from './net.js';
-import { get as idbGet, set as idbSet } from 'idb-keyval';
+import { get as idbGet, set as idbSet, del as idbDel } from 'idb-keyval';
 import { drawCertificate, saveImage } from './cert.js';
 import { STICKERS, RARE, earned, earnSticker, stickerSvg } from './stikerlar.js';
 import { App } from '@capacitor/app';
@@ -18,6 +18,7 @@ import { Share } from '@capacitor/share';
 import { Capacitor } from '@capacitor/core';
 
 const $app = document.getElementById('app');
+window.addEventListener('app-storage-error', () => toast('Ma’lumot saqlanmadi. Xotirani tekshiring.'));
 const G = Object.fromEntries(GROUPS.map((g) => [g.id, g]));
 
 // O'quvchi uchun matnlar (PDF o'quvchi ham shularni ishlatadi)
@@ -28,7 +29,15 @@ const t = {
 };
 
 // ---------- Ma'lumotlar ----------
-let catalog = store.cachedCatalog() || { books: [] };
+function validCatalog(value) {
+  if (!value || !Array.isArray(value.books)) return null;
+  const seen = new Set();
+  return {...value, books:value.books.filter(b => {
+    if(!b || typeof b.id !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(b.id) || typeof b.title !== 'string' || !Object.hasOwn(G,b.g) || seen.has(b.id))return false;
+    seen.add(b.id);return true;
+  })};
+}
+let catalog = validCatalog(store.cachedCatalog()) || { books: [] };
 const byId = () => Object.fromEntries(catalog.books.map((b) => [b.id, b]));
 
 // Matn va muqovalar uchun aniq (o'zgarmas) manzil: live.json dagi versiya papkasi
@@ -37,8 +46,8 @@ try { CDN = localStorage.getItem('sahifam:cdn') || LIVE_CDN; } catch (e) {}
 async function loadCatalog() {
   try {
     const r = await fetch('./catalog.json');
-    const local = await r.json();
-    if (!catalog.version || local.version >= catalog.version) catalog = local;
+    const local = r.ok ? validCatalog(await r.json()) : null;
+    if (local && (!catalog.books.length || !catalog.version || local.version >= catalog.version)) { catalog = local; render(); }
   } catch (e) { /* ilova ichidagi ro'yxat har doim bor */ }
   // Eng yangi versiya manzili (jsDelivr'da branch keshlanadi, aniq versiya esa yo'q)
   try {
@@ -47,32 +56,32 @@ async function loadCatalog() {
   } catch (e) { /* internet yo'q */ }
   for (const url of [CDN + '/catalog.json', REMOTE_CATALOG]) {
     try {
-      const remote = await getJson(url);
-      if (remote && remote.books && remote.version > (catalog.version || 0)) { catalog = remote; store.setCachedCatalog(remote); render(); }
+      const remote = validCatalog(await getJson(url));
+      if (remote && remote.books.length && (!catalog.books.length || remote.version > (catalog.version || 0))) { catalog = remote; store.setCachedCatalog(remote); render(); }
       if (remote && remote.books) break;
     } catch (e) { /* keyingisini sinaymiz */ }
   }
 }
 
 const user = () => store.user;
-const pct = (b) => { const p = store.progress(b.id); return p && p.pages ? Math.min(100, Math.round((p.page / p.pages) * 100)) : 0; };
-const coverUrl = (b) => b.cover ? './covers/' + b.id + '.jpg' : '';
+const pct = (b) => { const p = store.progress(b.id); if (!p || !p.pages) return 0; const n = p.mode === 'pdf' && Array.isArray(p.visited) ? p.visited.length : p.page; return Math.max(0, Math.min(100, Math.round((n / p.pages) * 100) || 0)); };
+const coverUrl = (b) => b.cover ? './covers/' + encodeURIComponent(b.id) + '.jpg' : '';
 
 // O'qish kunlari (ketma-ket kunlar seriyasi)
 const DKEY = 'sahifam:days';
-const today = () => new Date().toISOString().slice(0, 10);
-function days() { try { return JSON.parse(localStorage.getItem(DKEY) || '[]'); } catch (e) { return []; } }
-function markDay() { const d = days(); if (!d.includes(today())) { d.push(today()); try { localStorage.setItem(DKEY, JSON.stringify(d.slice(-400))); } catch (e) {} } }
+const today = () => dkey();
+function days() { try { return JSON.parse(localStorage.getItem(store.profileKey(DKEY)) || '[]'); } catch (e) { return []; } }
+function markDay() { const d = days(); if (!d.includes(today())) { d.push(today()); try { localStorage.setItem(store.profileKey(DKEY), JSON.stringify(d.slice(-400))); } catch (e) {} } }
 function streak() {
   const set = new Set(days()); let n = 0; const d = new Date();
-  if (!set.has(d.toISOString().slice(0, 10))) d.setDate(d.getDate() - 1);
-  while (set.has(d.toISOString().slice(0, 10))) { n++; d.setDate(d.getDate() - 1); }
+  if (!set.has(dkey(d))) d.setDate(d.getDate() - 1);
+  while (set.has(dkey(d))) { n++; d.setDate(d.getDate() - 1); }
   return n;
 }
 function stats() {
   const r = store.recent();
-  const pages = r.reduce((s, p) => s + (p.page || 0), 0);
-  const done = r.filter((p) => p.pages && p.page >= p.pages - 1).length;
+  const pages = r.reduce((s, p) => s + (p.mode !== 'text' && Array.isArray(p.visited) ? p.visited.length : 0), 0);
+  const done = Object.values(doneMap()).filter((p) => p.k === 'book').length;
   return { started: r.length, pages, done, streak: streak() };
 }
 
@@ -137,11 +146,17 @@ function cover(b, cls = '') {
   const g = G[b.g] || GROUPS[0];
   const img = coverUrl(b);
   return `<div class="cover ${cls}" style="--gc:${g.color};--gs:${g.soft}">
-    ${img ? `<img src="${img}" alt="" loading="lazy" decoding="async" onerror="if(!this.dataset.r){this.dataset.r=1;this.src='${CDN}/covers/${b.id}.jpg'}">` : art(b)}
+    ${art(b)}${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async" data-cover-id="${esc(b.id)}">` : ''}
     <span class="fold"></span>
   </div>`;
 }
 
+document.addEventListener('error', e => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement) || !img.dataset.coverId) return;
+  if (!img.dataset.retried) {img.dataset.retried='1'; img.src=LIVE_CDN+'/covers/'+encodeURIComponent(img.dataset.coverId)+'.jpg';}
+  else img.remove();
+}, true);
 function card(b) {
   const p = pct(b);
   return `<button class="bk ${b.kind === 'audio' ? 'aud' : ''}" data-book="${esc(b.id)}">
@@ -179,11 +194,11 @@ function toast(msg) {
 const DONE = 'sahifam:done';
 const LEVELS = [{ n: 5, label: 'Bronza', color: '#C98A4B' }, { n: 10, label: 'Kumush', color: '#9AA6B8' }, { n: 20, label: 'Oltin', color: '#E8A200' }];
 const OY = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
-function doneMap() { try { return JSON.parse(localStorage.getItem(DONE) || '{}'); } catch (e) { return {}; } }
+function doneMap() { try { return JSON.parse(localStorage.getItem(store.profileKey(DONE)) || '{}'); } catch (e) { return {}; } }
 function markDone(id, kind) {
   const d = doneMap(); if (d[id]) return false;
   d[id] = { t: Date.now(), k: kind };
-  try { localStorage.setItem(DONE, JSON.stringify(d)); } catch (e) {}
+  try { localStorage.setItem(store.profileKey(DONE), JSON.stringify(d)); } catch (e) {}
   const k = earnSticker();
   syncScore();
   setTimeout(() => celebrate(k, kind === 'quiz' ? 'Viktorina yechildi!' : kind === 'audio' ? 'Ertak tinglandi!' : 'Kitob tugatildi!'), 300);
@@ -213,6 +228,7 @@ function challengeCard() {
   </section>`;
 }
 async function showCert(c) {
+  if (!store.cert(c.id)) store.addCert(c);
   const url = await drawCertificate(c);
   const el = document.createElement('div'); el.className = 'sheet-wrap in cert-wrap';
   el.innerHTML = `<div class="sheet cert-sheet" style="transform:none"><button class="icon-btn close" aria-label="Yopish">${I.close()}</button>
@@ -222,16 +238,16 @@ async function showCert(c) {
   el.onclick = (e) => { if (e.target === el) el.remove(); };
   el.querySelector('[data-c="save"]').onclick = () => saveImage(url, 'Sahifam-sertifikat-' + c.id + '.png').catch(() => toast('Saqlab bo‘lmadi'));
 }
-const certId = () => 'S-' + Date.now().toString(36).toUpperCase().slice(-6);
+const certId = () => 'S-' + Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2,'0')).join('').toUpperCase();
 const today2 = () => { const d = new Date(); return d.getDate() + '-' + OY[d.getMonth()] + ', ' + d.getFullYear(); };
 
 // ---------- Ota-onalar: o'qish vaqti, cheklov, reyting ----------
 const PAR = 'sahifam:ota';
 const VQ = 'sahifam:vaqt';
 const dkey = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-function par() { try { return Object.assign({ limit: 0, reyting: false, viloyat: '' }, JSON.parse(localStorage.getItem(PAR) || '{}')); } catch (e) { return { limit: 0, reyting: false, viloyat: '' }; } }
-function setPar(x) { try { localStorage.setItem(PAR, JSON.stringify(Object.assign(par(), x))); } catch (e) {} }
-function vaqt() { try { return JSON.parse(localStorage.getItem(VQ) || '{}'); } catch (e) { return {}; } }
+function par() { try { return Object.assign({ limit: 0, reyting: false, viloyat: '' }, JSON.parse(localStorage.getItem(store.profileKey(PAR)) || '{}')); } catch (e) { return { limit: 0, reyting: false, viloyat: '' }; } }
+function setPar(x) { try { localStorage.setItem(store.profileKey(PAR), JSON.stringify(Object.assign(par(), x))); } catch (e) {} }
+function vaqt() { try { return JSON.parse(localStorage.getItem(store.profileKey(VQ)) || '{}'); } catch (e) { return {}; } }
 const todaySec = () => vaqt()[dkey()] || 0;
 let unlockedUntil = 0;
 // O'qish/tinglash oynasi ochiq va ekran ko'rinib tursa, har 15 soniyada vaqt qo'shiladi
@@ -239,11 +255,12 @@ setInterval(() => {
   if (document.hidden || !document.querySelector('.treader, .reader, .player, .rd')) return;
   const v = vaqt(); const k = dkey(); v[k] = (v[k] || 0) + 15;
   Object.keys(v).sort().slice(0, -60).forEach((x) => delete v[x]);
-  try { localStorage.setItem(VQ, JSON.stringify(v)); } catch (e) {}
+  try { localStorage.setItem(store.profileKey(VQ), JSON.stringify(v)); } catch (e) {}
   checkLimit();
 }, 15000);
 function checkLimit() {
-  const lim = par().limit; if (!lim || Date.now() < unlockedUntil || document.querySelector('.limit-wrap')) return false;
+  if (document.querySelector('.limit-wrap')) return true;
+  const lim = par().limit; if (!lim || Date.now() < unlockedUntil) return false;
   if (todaySec() < lim * 60) return false;
   document.querySelectorAll('audio').forEach((a) => a.pause());
   const el = document.createElement('div'); el.className = 'limit-wrap';
@@ -251,24 +268,70 @@ function checkLimit() {
     <p>Ko‘zlaringga dam ber. Ertaga yangi kitoblar seni kutadi!</p>
     <button class="btn big" data-l="ok">Yaxshi</button><button class="lnk" data-l="par">Ota-ona: yana 15 daqiqa</button></div>`;
   document.body.appendChild(el);
-  el.querySelector('[data-l="ok"]').onclick = () => { el.remove(); document.querySelectorAll('.treader, .reader, .player, .rd, .sheet-wrap').forEach((x) => x.remove()); route = 'home'; render(); };
+  el.querySelector('[data-l="ok"]').onclick = () => { el.remove(); document.querySelectorAll('.treader, .reader, .player').forEach(x => { const close = x.querySelector('[data-t="close"], [data-r="close"], [data-p="close"]'); if(close) close.click(); else x.remove(); }); document.querySelectorAll('.rd, .sheet-wrap').forEach(x => x.remove()); route = 'home'; render(); };
   el.querySelector('[data-l="par"]').onclick = () => parentGate(() => { unlockedUntil = Date.now() + 15 * 60000; el.remove(); });
   return true;
 }
 // Ota-ona darvozasi: bola yecha olmaydigan ko'paytirish misoli
+// Device-wide parent PIN: never store the PIN itself.
+const PARENT_PIN = 'sahifam:parent-pin-v1';
+// Export only reading metadata, never credentials or parent controls.
+const backupKeys = ['sahifam:days','sahifam:done','sahifam:vaqt','sahifam:quiz','sahifam:stik','sahifam:favorites'];
+function exportReading() {
+  const extra = Object.fromEntries(backupKeys.map(k=>[k, JSON.parse(localStorage.getItem(store.profileKey(k)) || 'null')]));
+  const backup = {format:'sahifam-reading',version:1,progress:store.recent(),certs:store.certs,extra};
+  const url = URL.createObjectURL(new Blob([JSON.stringify(backup,null,2)],{type:'application/json'}));
+  const a=document.createElement('a'); a.href=url;a.download='sahifam-backup.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+async function importReading(file) {
+  if(!file || file.size>2*1024*1024) throw Error('size');
+  const b=JSON.parse(await file.text());
+  if(b.format!=='sahifam-reading'||b.version!==1||!Array.isArray(b.progress))throw Error('format');
+  const valid=byId();
+  for(const p of b.progress) {
+    if(!p || !Object.prototype.hasOwnProperty.call(valid,p.id)||!Number.isInteger(p.page)||!Number.isInteger(p.pages)||p.pages<1||p.pages>100000||p.page<0||p.page>p.pages)continue;
+    const visited=Array.isArray(p.visited)?[...new Set(p.visited.filter(n=>Number.isInteger(n)&&n>0&&n<=p.pages))]:[];
+    store.setProgress(p.id,{page:p.page,pages:p.pages,mode:p.mode==='text'?'text':'pdf',title:valid[p.id].title,visited});
+  }
+  // Never restore awards, scores or parental settings from user-editable files.
+  toast('O‘qish joylari tiklandi');render();
+}
+
+async function parentDigest(pin, salt) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({name:'PBKDF2', salt:new Uint8Array(salt), iterations:210000, hash:'SHA-256'}, key, 256);
+  return Array.from(new Uint8Array(bits)).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
 function parentGate(ok) {
-  const a = 6 + Math.floor(Math.random() * 4), b = 6 + Math.floor(Math.random() * 4);
+  let record; try { record = JSON.parse(localStorage.getItem(PARENT_PIN) || 'null'); } catch(e) { toast('Ota-ona sozlamasi ochilmadi'); return; }
   const el = document.createElement('div'); el.className = 'sheet-wrap in cert-wrap';
   el.innerHTML = `<div class="sheet gate" style="transform:none"><button class="icon-btn close" aria-label="Yopish">${I.close()}</button>
-    <h2>Faqat ota-onalar uchun</h2><p>Davom etish uchun misolni yeching:</p>
-    <div class="g-q">${a} × ${b} = ?</div>
-    <input id="gAns" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Javob">
-    <button class="btn big" id="gOk">Kirish</button></div>`;
+    <h2>Faqat ota-onalar uchun</h2><p>${record ? 'Ota-ona PIN-kodini kiriting.' : 'Ota-ona uchun yangi 6 xonali PIN-kod belgilang va eslab qoling.'}</p>
+    <input id="gAns" type="password" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="PIN-kod">
+    ${record ? '' : '<input id="gConfirm" type="password" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="PIN-kodni takrorlang" placeholder="PIN-kodni takrorlang">'}
+    <p role="status" id="gMsg"></p><button class="btn big" id="gOk">Kirish</button></div>`;
   document.body.appendChild(el);
-  const inp = el.querySelector('#gAns'); setTimeout(() => inp.focus(), 50);
-  const go = () => { if (+inp.value === a * b) { el.remove(); ok(); } else { inp.value = ''; inp.classList.add('bad'); setTimeout(() => inp.classList.remove('bad'), 500); } };
-  el.querySelector('#gOk').onclick = go; inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
-  el.querySelector('.close').onclick = () => el.remove();
+  const inp = el.querySelector('#gAns'), btn = el.querySelector('#gOk'), msg = el.querySelector('#gMsg');
+  const go = async () => {
+    if(btn.disabled) return;
+    if(!/^\d{6}$/.test(inp.value)) {msg.textContent='6 ta raqam kiriting.';return;}
+    if(record && Date.now() < (record.until || 0)) {msg.textContent='Keyinroq qayta urinib ko‘ring.';return;}
+    btn.disabled = true;
+    try {
+      if (!record) {
+        if(inp.value !== el.querySelector('#gConfirm').value) {msg.textContent='PIN-kodlar mos emas.';return;}
+        const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)));
+        record = {salt, hash:await parentDigest(inp.value,salt), attempts:0, until:0};
+        localStorage.setItem(PARENT_PIN,JSON.stringify(record));
+      } else if(await parentDigest(inp.value,record.salt) !== record.hash) {
+        record.attempts=(record.attempts || 0)+1;
+        if(record.attempts>=5) {record.until=Date.now()+300000;record.attempts=0;}
+        localStorage.setItem(PARENT_PIN,JSON.stringify(record));msg.textContent='PIN-kod noto‘g‘ri.';inp.value='';return;
+      } else {record.attempts=0;record.until=0;localStorage.setItem(PARENT_PIN,JSON.stringify(record));}
+      if(el.isConnected){el.remove();ok();}
+    } catch(e) {msg.textContent='PIN-kodni tekshirib bo‘lmadi.';} finally {btn.disabled=false;}
+  };
+  btn.onclick=go;inp.onkeydown=e=>{if(e.key==='Enter')go();};el.querySelector('.close').onclick=()=>el.remove();
 }
 const mins = (sec) => { const m = Math.round(sec / 60); return m < 60 ? m + ' daq' : Math.floor(m / 60) + ' s ' + (m % 60) + ' d'; };
 function scrParents() {
@@ -284,7 +347,7 @@ function scrParents() {
       <h2>${esc(u.name)}ning o‘qishi</h2>
       <div class="p-stats"><div><b>${mins(todaySec())}</b><span>bugun</span></div><div><b>${mins(week)}</b><span>shu hafta</span></div><div><b>${monthCount()}</b><span>shu oy tugatgan</span></div></div>
       <div class="p-chart" role="img" aria-label="Oxirgi 7 kunlik o‘qish vaqti">${days.map((x) => `<div><i style="height:${Math.max(3, Math.round((x.s / mx) * 100))}%" title="${mins(x.s)}"></i><span>${x.l}</span></div>`).join('')}</div>
-      <p class="p-sum">Jami: ${kinds.text || 0} ta kitob o‘qildi · ${kinds.audio || 0} ta ertak tinglandi · ${kinds.quiz || 0} ta viktorina · ${earned().length} ta stiker</p>
+      <p class="p-sum">Jami: ${kinds.book || 0} ta kitob o‘qildi · ${kinds.audio || 0} ta ertak tinglandi · ${kinds.quiz || 0} ta viktorina · ${earned().length} ta stiker</p>
       ${last.length ? `<h3>Oxirgi tugatganlari</h3><ul class="p-last">${last.map(([b, x]) => `<li><b>${esc(b.title)}</b><span>${new Date(x.t).getDate()}-${OY[new Date(x.t).getMonth()]}</span></li>`).join('')}</ul>` : ''}
     </section>
     <section class="p-card">
@@ -292,6 +355,10 @@ function scrParents() {
       <div class="p-opts">${[0, 15, 30, 45, 60, 90].map((m) => `<button class="chip ${p.limit === m ? 'on' : ''}" data-lim="${m}">${m ? m + ' daqiqa' : 'Cheklovsiz'}</button>`).join('')}</div>
     </section>
   </main>`;
+  const backup = document.createElement('section');backup.className='p-card';backup.innerHTML='<h2>Zaxira nusxa</h2><p>O‘qish ma’lumotlarini faylga saqlash. Tiklash faqat kitobdagi o‘qish joylarini qaytaradi.</p><button class="btn" data-export>Eksport</button><label class="btn ghost">Tiklash<input type="file" accept=".json,application/json" data-import></label>';
+  $app.querySelector('main').appendChild(backup);
+  backup.querySelector('[data-export]').onclick=()=>{try{exportReading();}catch(e){toast('Eksport amalga oshmadi');}};
+  backup.querySelector('[data-import]').onchange=e=>importReading(e.target.files[0]).catch(()=>toast('Zaxira fayli yaroqsiz'));
   $app.querySelectorAll('[data-lim]').forEach((b) => b.onclick = () => { setPar({ limit: +b.dataset.lim }); unlockedUntil = 0; scrParents(); toast('Saqlandi'); });
 }
 // Oylik reyting (Top 3) — muallif ruxsat bergach yoqiladi (ota-ona ruxsati bilan)
@@ -308,7 +375,10 @@ async function quizData() {
   return QUIZ;
 }
 async function openQuiz(b) {
-  const all = (await quizData())[b.id]; if (!all) return;
+  const raw = (await quizData())[b.id]; if (!Array.isArray(raw) || !raw.length) return;
+  const shuffle = (a) => { a = [...a]; for (let j = a.length - 1; j > 0; j--) { const k = Math.floor(Math.random() * (j + 1)); [a[j], a[k]] = [a[k], a[j]]; } return a; };
+  const all = shuffle(raw.filter(q => Array.isArray(q.a) && Number.isInteger(q.c) && q.c >= 0 && q.c < q.a.length)).map(q => { const order = shuffle(q.a.map((_, k) => k)); return {...q, a: order.map(k => q.a[k]), c: order.indexOf(q.c)}; });
+  if (!all.length) return;
   const g = G[b.g]; let i = 0, score = 0;
   const host = document.createElement('div'); host.className = 'quiz'; host.style.setProperty('--gc', g.color); host.style.setProperty('--gs', g.soft);
   document.body.appendChild(host);
@@ -325,13 +395,13 @@ async function openQuiz(b) {
       const k = +bt.dataset.k; const ok = k === q.c; if (ok) score++;
       host.querySelectorAll('.qz-a').forEach((x) => { x.disabled = true; if (+x.dataset.k === q.c) x.classList.add('ok'); });
       if (!ok) bt.classList.add('no');
-      setTimeout(() => { i++; step(); }, ok ? 700 : 1400);
+      setTimeout(() => { if (host.isConnected) { i++; step(); } }, ok ? 700 : 1400);
     });
   }
   function finish() {
-    const pass = score >= 4;
+    const pass = score >= Math.ceil(all.length * 0.8);
     if (pass) markDone('quiz:' + b.id, 'quiz');
-    try { const r = JSON.parse(localStorage.getItem('sahifam:quiz') || '{}'); r[b.id] = Math.max(r[b.id] || 0, score); localStorage.setItem('sahifam:quiz', JSON.stringify(r)); } catch (e) {}
+    try { const r = JSON.parse(localStorage.getItem(store.profileKey('sahifam:quiz')) || '{}'); r[b.id] = Math.max(r[b.id] || 0, score); localStorage.setItem(store.profileKey('sahifam:quiz'), JSON.stringify(r)); } catch (e) {}
     host.innerHTML = `<div class="reader-top"><button class="icon-btn" data-q="close" aria-label="Yopish">${I.close()}</button><div class="ttl"><b>Natija</b><span>${esc(b.title)}</span></div><span style="width:44px"></span></div>
       <div class="qz-body center"><div class="qz-stars">${'★'.repeat(score)}<s>${'★'.repeat(all.length - score)}</s></div>
       <h2>${score} / ${all.length}</h2><p>${pass ? 'Ajoyib! Kitobni diqqat bilan o‘qibsan. Sertifikatingni ol!' : 'Yaxshi urinish! Kitobni yana bir bor o‘qib, qayta urinib ko‘r.'}</p>
@@ -384,8 +454,9 @@ async function saveGroup(g) {
     const b = list[k]; bar.textContent = `Saqlanmoqda: ${k + 1} / ${list.length}`;
     try {
       if (b.latin || b.kind === 'text') {
-        const key = 'text:' + b.id;
-        if (!(await idbGet(key))) { let r = await fetch(CDN + '/text/' + b.id + '.txt').catch(() => null); if (!r || !r.ok) r = await fetch(LIVE_CDN + '/text/' + b.id + '.txt'); if (r.ok) await idbSet(key, await r.text()); }
+        const key = 'text:' + (catalog.version || 'local') + ':' + b.id;
+        if (!(await idbGet(key))) { let r = await fetch('./text/' + encodeURIComponent(b.id) + '.txt').catch(() => null);
+      if (!r || !r.ok) r = await fetch(CDN + '/text/' + encodeURIComponent(b.id) + '.txt').catch(() => null); if (!r || !r.ok) r = await fetch(LIVE_CDN + '/text/' + b.id + '.txt'); if (r.ok) await idbSet(key, await r.text()); }
       } else await ensureSaved(b);
       ok++;
     } catch (e) { /* keyingisiga o'tamiz */ }
@@ -497,7 +568,7 @@ function scrSearch() {
       ${GROUPS.map((g) => `<button class="chip ${qGroup === g.id ? 'on' : ''}" data-qg="${g.id}" style="--gc:${g.color}">${g.age} yosh</button>`).join('')}
     </div>
     <p class="count">${res.length} ta kitob</p>
-    <div class="grid">${res.slice(0, 120).map(card).join('')}</div>
+    <div class="grid">${res.map(card).join('')}</div>
     ${res.length ? '' : `<div class="empty"><b>Hech narsa topilmadi</b><span>Boshqa so‘z bilan qidirib ko‘ring.</span></div>`}
   </main>${nav('search')}`;
   const inp = $app.querySelector('#q');
@@ -505,6 +576,8 @@ function scrSearch() {
   $app.querySelectorAll('[data-qg]').forEach((b) => b.onclick = () => { qGroup = b.dataset.qg; render(); });
 }
 
+function favorites() { try { return new Set(JSON.parse(localStorage.getItem(store.profileKey('sahifam:favorites')) || '[]')); } catch(e) { return new Set(); } }
+function toggleFavorite(id) { const f = favorites(); if(f.has(id)) f.delete(id); else f.add(id); try { localStorage.setItem(store.profileKey('sahifam:favorites'), JSON.stringify([...f])); } catch(e) { toast('Saqlab bo‘lmadi'); } return favorites().has(id); }
 function scrShelf() {
   const ids = byId();
   const reading = store.recent().filter((p) => ids[p.id]).map((p) => ids[p.id]);
@@ -528,6 +601,7 @@ function scrShelf() {
     <section class="badges"><h2>Yutuqlarim</h2>
       <div class="bd-row">${badges.map(([n, l, ok]) => `<div class="bd ${ok ? 'ok' : ''}"><i>${ok ? '★' : '☆'}</i><span>${l}</span></div>`).join('')}</div>
     </section>
+    ${favorites().size ? shelf('Sevimli kitoblar', [...favorites()].map(id => ids[id]).filter(Boolean)) : ''}
     ${reading.length ? `<section class="shelf"><div class="shelf-h"><h2>O‘qiyotganlarim</h2></div><div class="grid">${reading.map(card).join('')}</div></section>` : ''}
     ${saved.length ? `<section class="shelf"><div class="shelf-h"><h2>Telefonga saqlanganlar</h2></div><div class="grid">${saved.map(card).join('')}</div></section>` : ''}
     ${!reading.length && !saved.length ? `<div class="empty"><b>Javon hozircha bo‘sh</b><span>Biror kitobni ochsang, u shu yerda turadi.</span><button class="btn" data-go="home">Kitob tanlash</button></div>` : ''}
@@ -536,7 +610,7 @@ function scrShelf() {
 
 function scrAuthor() {
   const tg = 'https://t.me/' + AUTHOR.telegram;
-  const tel = 'tel:' + AUTHOR.phone.replace(/\s/g, '');
+  const tel = AUTHOR.phone ? 'tel:' + AUTHOR.phone.replace(/\s/g, '') : '';
   $app.innerHTML = `<main class="page">
     <header class="bar-h"><h1>Muallif</h1></header>
     <section class="author">
@@ -545,7 +619,7 @@ function scrAuthor() {
       <p class="au-role">Sahifam va Darsligim ilovalari muallifi</p>
       <div class="au-btns">
         <a class="btn" href="${tg}" target="_blank" rel="noopener">${I.globe ? I.globe(20) : ''}Telegram: @${esc(AUTHOR.telegram)}</a>
-        <a class="btn ghost" href="${tel}">${I.phone(20)}${esc(AUTHOR.phone)}</a>
+        ${tel ? `<a class="btn ghost" href="${tel}">${I.phone(20)}${esc(AUTHOR.phone)}</a>` : ""}
       </div>
     </section>
     <section class="about">
@@ -582,11 +656,16 @@ function scrMe() {
     <section class="w-card flat"><span class="lbl">Ko‘rinish</span>
       <div class="theme-row">${[['auto', 'Telefonga qarab'], ['light', '☀️ Kunduzgi'], ['dark', '🌙 Tungi']].map(([k, l]) => `<button type="button" class="chip ${theme() === k ? 'on' : ''}" data-theme="${k}">${l}</button>`).join('')}</div>
     </section>
+    <section class="w-card flat"><h2>O‘quvchi profillari</h2><div class="chips">${store.profiles().map(p => `<button class="chip ${p.profileId === u.profileId ? "on" : ""}" data-profile="${esc(p.profileId)}">${esc(p.name)}</button>`).join("")}</div><button class="btn ghost" id="newProfile">Yangi profil</button></section>
+    ${store.certs.length ? `<section class="w-card flat"><h2>Sertifikatlarim</h2>${store.certs.map(c=>`<button class="btn ghost" data-cert-id="${esc(c.id)}">${esc(c.line || "Sertifikat")} · ${esc(c.date)}</button>`).join("")}<p>Mahalliy sertifikatlar — server orqali tasdiqlanmagan.</p></section>` : ""}
     <button class="par-entry" id="shareApp"><span>💌</span><div><b>Do‘stlarga ulashish</b><em>Sahifam havolasini yuborish</em></div>${I.back()}</button>
     <button class="par-entry" id="toPar"><span>👨‍👩‍👧</span><div><b>Ota-onalar bo‘limi</b><em>O‘qish vaqti, statistika, kunlik cheklov</em></div>${I.back()}</button>
   </main>`;
   $app.querySelector('#toPar').onclick = () => parentGate(() => { route = 'ota'; render(); });
   $app.querySelector('#shareApp').onclick = shareApp;
+  $app.querySelectorAll('[data-cert-id]').forEach(b=>b.onclick=()=>{const c=store.cert(b.dataset.certId);if(c)showCert(c);});
+  $app.querySelectorAll('[data-profile]').forEach(b => b.onclick = () => parentGate(() => { if (store.selectProfile(b.dataset.profile)) { unlockedUntil = 0; sel = user().g; route = 'home'; render(); } }));
+  $app.querySelector('#newProfile').onclick = () => parentGate(() => { store.logout(); unlockedUntil = 0; render(); });
   $app.querySelectorAll('[data-theme]').forEach((b) => b.onclick = () => { try { localStorage.setItem(THEME, b.dataset.theme); } catch (e) {} applyTheme(); $app.querySelectorAll('[data-theme]').forEach((x) => x.classList.toggle('on', x === b)); });
   let age = u.g;
   $app.querySelectorAll('[data-age]').forEach((b) => b.onclick = () => { age = b.dataset.age; $app.querySelectorAll('[data-age]').forEach((x) => x.classList.toggle('on', x === b)); });
@@ -622,13 +701,14 @@ function openBook(id) {
       <button class="btn ghost" data-a="read">Asl kitobni ochish (PDF)</button>` : `<button class="btn big" data-a="read">${p && p.page ? 'Davom ettirish' : 'O‘qishni boshlash'}</button>`}
       ${b.kind === 'text' ? '' : `<button class="btn ghost" data-a="save">${store.isSaved(b.id) ? 'Telefonda saqlangan ✓' : 'Telefonga saqlash'}</button>`}
     </div>
+    <button class="btn ghost" data-a="favorite">${favorites().has(b.id) ? "♥ Sevimlilardan olib tashlash" : "♡ Sevimlilarga qo‘shish"}</button>
     <div data-quiz></div>
     <p class="src">${b.lang === 'en' ? 'Manba: Project Gutenberg' : b.lang === 'ru' ? 'Manba: Vikiteka (ru.wikisource.org)' : 'Manba: Ziyouz.com kutubxonasi'}</p>
   </div>`;
   document.body.appendChild(sheet);
   quizData().then((Q) => {
     if (!Q[b.id]) return;
-    const best = (() => { try { return JSON.parse(localStorage.getItem('sahifam:quiz') || '{}')[b.id]; } catch (e) { return 0; } })();
+    const best = (() => { try { return JSON.parse(localStorage.getItem(store.profileKey('sahifam:quiz')) || '{}')[b.id]; } catch (e) { return 0; } })();
     const h = sheet.querySelector('[data-quiz]');
     h.innerHTML = `<button class="quiz-btn">🧩 Viktorina — 5 savol${best ? ` <em>eng yaxshi natija: ${best}/5</em>` : ''}</button>`;
     h.querySelector('button').onclick = () => { close(); openQuiz(b); };
@@ -637,6 +717,8 @@ function openBook(id) {
   const close = () => { sheet.classList.remove('in'); setTimeout(() => sheet.remove(), 220); };
   sheet.onclick = (e) => { if (e.target === sheet) close(); };
   sheet.querySelector('.close').onclick = close;
+  const fav = sheet.querySelector('[data-a="favorite"]');
+  fav.onclick = () => { fav.textContent = toggleFavorite(b.id) ? '♥ Sevimlilardan olib tashlash' : '♡ Sevimlilarga qo‘shish'; render(); };
   const rd = sheet.querySelector('[data-a="read"]');
   if (rd) rd.onclick = () => { close(); read(b); };
   const tx = sheet.querySelector('[data-a="text"]');
@@ -659,7 +741,7 @@ function read(b) {
   document.body.appendChild(host);
   openReader(host, Object.assign({ color: G[b.g].color }, b), b.title, t, () => {
     host.remove();
-    const p = store.progress(b.id); if (p && p.pages && p.page >= p.pages - 1) markDone(b.id, 'book');
+    const p = store.progress(b.id); if (p && p.mode === 'pdf' && p.pages && Array.isArray(p.visited) && p.visited.length >= p.pages) markDone(b.id, 'book');
     render();
   }, toast);
 }
@@ -673,15 +755,17 @@ function openAudio(b) {
   const host = document.createElement('div');
   host.className = 'player';
   document.body.appendChild(host);
-  const audio = new Audio(); audio.preload = 'metadata';
-  let sleepMin = 0, sleepT = 0;
+  const audio = new Audio(); audio.preload = 'metadata'; audio.hidden = true; document.body.appendChild(audio);
+  let sleepMin = 0, sleepT = 0, speed = 1, objectUrl = '', generation = 0;
   const setSleep = () => {
     sleepMin = { 0: 10, 10: 20, 20: 30, 30: 0 }[sleepMin]; clearTimeout(sleepT);
     if (sleepMin) sleepT = setTimeout(() => { let v = 1; const f = setInterval(() => { v -= 0.1; audio.volume = Math.max(0, v); if (v <= 0) { clearInterval(f); audio.pause(); audio.volume = 1; toast('Xayrli tun! 🌙'); } }, 400); }, sleepMin * 60000);
     const e = host.querySelector('[data-p="sleep"]'); if (e) e.textContent = '🌙 Uyqu taymeri: ' + (sleepMin ? sleepMin + ' daqiqa' : 'o‘chiq');
   };
   let saveT = 0;
-  function show() {
+  const savePosition = () => { clearTimeout(saveT); if (Number.isFinite(audio.currentTime)) store.setAudioPos(list[idx].id, audio.currentTime); };
+  async function show() {
+    const token = ++generation;
     const cur = list[idx]; const g = G[cur.g];
     host.style.setProperty('--gc', g.color); host.style.setProperty('--gs', g.soft);
     host.innerHTML = `<div class="reader-top"><button class="icon-btn" data-p="close" aria-label="Yopish">${I.back()}</button><div class="ttl"><b>Ovozli ertak</b><span>${idx + 1} / ${list.length}</span></div><span style="width:44px"></span></div>
@@ -696,17 +780,29 @@ function openAudio(b) {
           <button class="pl-play" data-p="play" aria-label="Tinglash">▶</button>
           <button class="icon-btn" data-p="next" aria-label="Keyingi">${I.right(30)}</button>
         </div>
+        <div class="chips"><button class="chip" data-p="rew">−15 s</button><button class="chip" data-p="speed">${speed}×</button><button class="chip" data-p="fwd">+15 s</button><button class="chip" data-p="fav">${favorites().has(cur.id) ? "♥" : "♡"}</button></div>
         <button class="sleep" data-p="sleep">🌙 Uyqu taymeri: ${sleepMin ? sleepMin + ' daqiqa' : 'o‘chiq'}</button>
-        <p class="pl-msg" data-p="msg"></p>
+        <button class="btn ghost" data-p="offline">Oflayn saqlash</button><p class="pl-msg" data-p="msg"></p>
       </div>`;
     const q = (k) => host.querySelector('[data-p="' + k + '"]');
-    audio.src = cur.audio;
-    const pos = store.audioPos(cur.id); if (pos) audio.currentTime = pos;
+    q('close').onclick = () => { clearTimeout(sleepT); clearTimeout(saveT); generation++; audio.pause(); audio.src=''; if(objectUrl) URL.revokeObjectURL(objectUrl); audio.remove(); host.remove(); render(); };
+    audio.pause(); if(objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = ''; }
+    let cached; try { cached = await idbGet('audio:' + cur.id); } catch(e) {}
+    if(token !== generation || !host.isConnected) return;
+    if(cached instanceof Blob) objectUrl = URL.createObjectURL(cached);
+    audio.src = objectUrl || cur.audio; audio.playbackRate = speed;
+    q('offline').textContent = cached ? 'Oflayn nusxani o‘chirish' : 'Oflayn saqlash';
+    q('offline').onclick = async () => { const button = q('offline'); button.disabled = true; try { if(cached) { await idbDel('audio:' + cur.id); cached = null; } else { const r = await fetch(cur.audio); if(!r.ok) throw Error(r.status); const blob = await r.blob(); if(blob.size > 50*1024*1024 || !blob.size) throw Error('size'); await idbSet('audio:' + cur.id, blob); cached = blob; } button.textContent = cached ? 'Oflayn nusxani o‘chirish' : 'Oflayn saqlash'; } catch(e) { toast('Audio saqlanmadi. Internet yoki manba ruxsatini tekshiring.'); } finally { button.disabled=false; } };
+    q('rew').onclick = () => { audio.currentTime = Math.max(0, audio.currentTime - 15); };
+    q('fwd').onclick = () => { if (Number.isFinite(audio.duration)) audio.currentTime = Math.min(audio.duration, audio.currentTime + 15); };
+    q('speed').onclick = () => { const speeds = [0.75, 1, 1.25, 1.5, 2]; speed = speeds[(speeds.indexOf(speed)+1)%speeds.length]; audio.playbackRate = speed; q('speed').textContent = speed + '×'; };
+    q('fav').onclick = () => { q('fav').textContent = toggleFavorite(cur.id) ? '♥' : '♡'; };
+    const pos = store.audioPos(cur.id); if (pos) audio.addEventListener('loadedmetadata', () => { if (list[idx].id === cur.id && Number.isFinite(audio.duration)) audio.currentTime = Math.min(pos, audio.duration); }, { once: true });
     q('play').onclick = () => { if (audio.paused) audio.play().catch(() => { q('msg').textContent = 'Ovoz yuklanmadi. Internetni tekshiring.'; }); else audio.pause(); };
-    q('prev').onclick = () => { if (idx > 0) { idx--; show(); audio.play().catch(() => {}); } };
-    q('next').onclick = () => { if (idx < list.length - 1) { idx++; show(); audio.play().catch(() => {}); } };
+    q('prev').onclick = () => { if (idx > 0) { savePosition(); idx--; show().then(() => { if(host.isConnected) audio.play().catch(() => {}); }); } };
+    q('next').onclick = () => { if (idx < list.length - 1) { savePosition(); idx++; show().then(() => { if(host.isConnected) audio.play().catch(() => {}); }); } };
     q('seek').oninput = (e) => { if (audio.duration) audio.currentTime = (e.target.value / 1000) * audio.duration; };
-    q('close').onclick = () => { clearTimeout(sleepT); audio.pause(); audio.src = ''; host.remove(); render(); };
+    q('close').onclick = () => { clearTimeout(sleepT); savePosition(); generation++; audio.pause(); audio.src = ''; if(objectUrl) URL.revokeObjectURL(objectUrl); audio.remove(); host.remove(); render(); };
     q('sleep').onclick = setSleep;
   }
   audio.addEventListener('play', () => { const e = host.querySelector('[data-p="play"]'); if (e) e.textContent = '❚❚'; });
@@ -718,11 +814,10 @@ function openAudio(b) {
     const s1 = host.querySelector('[data-p="seek"]'); const t1 = host.querySelector('[data-p="t"]');
     if (s1 && audio.duration) s1.value = Math.round((audio.currentTime / audio.duration) * 1000);
     if (t1) t1.textContent = fmt(audio.currentTime);
-    clearTimeout(saveT); saveT = setTimeout(() => store.setAudioPos(list[idx].id, audio.currentTime), 1000);
+    clearTimeout(saveT); const id = list[idx].id, position = audio.currentTime; saveT = setTimeout(() => store.setAudioPos(id, position), 1000);
   });
-  audio.addEventListener('ended', () => { store.setAudioPos(list[idx].id, 0); markDone(list[idx].id, 'audio'); if (idx < list.length - 1) { idx++; show(); audio.play().catch(() => {}); } });
-  show();
-  audio.play().catch(() => {});
+  audio.addEventListener('ended', () => { clearTimeout(saveT); store.setAudioPos(list[idx].id, 0); markDone(list[idx].id, 'audio'); if (idx < list.length - 1) { idx++; show().then(() => { if(host.isConnected) audio.play().catch(() => {}); }); } });
+  show().then(() => { if(host.isConnected) audio.play().catch(() => {}); });
 }
 
 // Lotincha matnli o'quvchi: kirill yozuvidagi kitob matni lotinga o'girilgan
@@ -744,18 +839,20 @@ async function readText(b) {
   const body = host.querySelector('[data-t="body"]');
   const setFs = () => { body.style.fontSize = fs + 'px'; try { localStorage.setItem(FKEY, fs); } catch (e) {} };
   setFs();
-  const key = 'text:' + b.id;
+  const key = 'text:' + (catalog.version || 'local') + ':' + b.id;
   let text = null;
   try { text = await idbGet(key); } catch (e) {}
   if (!text) {
     try {
-      let r = await fetch(CDN + '/text/' + b.id + '.txt').catch(() => null);
+      let r = await fetch('./text/' + encodeURIComponent(b.id) + '.txt').catch(() => null);
+      if (!r || !r.ok) r = await fetch(CDN + '/text/' + encodeURIComponent(b.id) + '.txt').catch(() => null);
       if (!r || !r.ok) r = await fetch(LIVE_CDN + '/text/' + b.id + '.txt');
       if (!r.ok) throw new Error(r.status);
       text = await r.text();
       try { await idbSet(key, text); } catch (e) {}
     } catch (e) {
-      body.innerHTML = `<div class="reader-msg"><p>Matn yuklanmadi. Internetni tekshirib, qayta urinib ko‘ring.</p></div>`;
+      body.innerHTML = `<div class="reader-msg"><p>Matn yuklanmadi. Internetni tekshirib, qayta urinib ko‘ring.</p><button class="btn" data-retry>Qayta urinish</button></div>`;
+      body.querySelector('[data-retry]').onclick = () => { host.remove(); readText(b); };
     }
   }
   if (text) {

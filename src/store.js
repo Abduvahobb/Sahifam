@@ -7,7 +7,7 @@ const KEY = 'sahifam:v1';
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) { const value = JSON.parse(raw); if (value && typeof value === 'object' && !Array.isArray(value)) return value; }
   } catch (e) { /* xotira yopiq bo'lsa ham ilova ishlayveradi */ }
   return {};
 }
@@ -17,6 +17,25 @@ const data = Object.assign(
   load()
 );
 
+// Keep downloaded files shared; reading history belongs to each local profile.
+const emptyProfile = () => ({ progress: Object.create(null), certs: [], audio: Object.create(null) });
+const record = v => v && typeof v === 'object' && !Array.isArray(v) ? Object.assign(Object.create(null), v) : Object.create(null);
+for (const key of ['profiles','progress','saved','audio','accounts']) data[key] = record(data[key]);
+if (!Array.isArray(data.certs)) data.certs = [];
+if (!data.user || typeof data.user !== 'object' || Array.isArray(data.user)) data.user = null;
+if (data.user && !data.user.profileId) {
+  data.user.profileId = 'legacy';
+  data.profiles.legacy = { ...data.user };
+}
+function saveProfile() {
+  if (data.user?.profileId) data.profiles[data.user.profileId] = { ...data.user, progress: data.progress, certs: data.certs, audio: data.audio };
+}
+function selectProfile(id) {
+  saveProfile();
+  const p = data.profiles[id]; if (!p || typeof p !== 'object') return false;
+  const { progress = {}, certs = [], audio = {}, ...u } = p;
+  Object.assign(data, { user: u, progress: record(progress), certs: Array.isArray(certs) ? certs : [], audio: record(audio) }); persist(); return true;
+}
 async function hashPass(key, password) {
   const text = 'kitobim:' + key + ':' + password;
   try {
@@ -28,8 +47,14 @@ async function hashPass(key, password) {
   }
 }
 
+const hex = bytes => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2,'0')).join('');
+async function secureHash(password, salt) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({name:'PBKDF2', hash:'SHA-256', salt:new TextEncoder().encode(salt), iterations:310000}, key, 256));
+}
 function persist() {
-  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* e'tiborsiz */ }
+  saveProfile();
+  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { console.error('Local storage write failed', e); window.dispatchEvent(new Event('app-storage-error')); }
 }
 
 export const store = {
@@ -37,18 +62,26 @@ export const store = {
   setLang(l) { data.lang = l; persist(); },
 
   get user() { return data.user; },
-  setUser(u) { data.user = u; persist(); },
-  logout() { data.user = null; persist(); },
+  setUser(u) { if (!u.profileId) { saveProfile(); const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2); data.user = { ...u, profileId: id }; Object.assign(data, emptyProfile()); } else { data.user = u; } persist(); },
+  profiles() { return Object.values(data.profiles).map(({progress, certs, audio, ...u}) => u); },
+  selectProfile,
+  profileKey(key) { const id = data.user?.profileId; return !id || id === 'legacy' ? key : key + ':' + id; },
+  logout() { saveProfile(); data.user = null; Object.assign(data, emptyProfile()); persist(); },
 
   // O'quvchi paroli: shu qurilmada saqlanadi (o'zi emas, faqat izi — sha256).
   // Shu ism bilan birinchi kirishda parol eslab qolinadi, keyingi safar o'sha parol so'raladi.
   async checkPassword(name, password) {
     const key = String(name).toLowerCase().replace(/\s+/g, ' ').trim();
-    const h = await hashPass(key, password);
-    data.accounts = data.accounts || {};
-    if (data.accounts[key] && data.accounts[key] !== h) return false;
-    data.accounts[key] = h; persist();
-    return true;
+    if (!key || !crypto.subtle || !crypto.getRandomValues) return false;
+    const old = data.accounts[key];
+    if (typeof old === 'string' && old.startsWith('pbkdf2:')) {
+      const [, salt, expected] = old.split(':');
+      return !!salt && await secureHash(password, salt) === expected;
+    }
+    if (old && old !== await hashPass(key, password)) return false;
+    const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+    data.accounts[key] = 'pbkdf2:' + salt + ':' + await secureHash(password, salt);
+    persist(); return true;
   },
 
   // O'qish joyi: har bir kitob uchun oxirgi ochilgan bet
