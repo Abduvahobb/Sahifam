@@ -30,9 +30,11 @@ jobs:
           npm install --no-save --package-lock=false @capacitor/cli@6.2.0 @capacitor/android@6.2.0
           if [ ! -d android ]; then npx cap add android; fi
           npx cap sync android
+          python -m pip install pillow
+          python tools/android-icon.py
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug || ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: sahifam-debug-apk
