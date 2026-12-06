@@ -44,7 +44,7 @@ export async function drawCertificate(c) {
   x.textAlign = 'center';
   x.fillStyle = '#5B3FD4'; x.font = `600 64px ${head}`; x.fillText(c.medal ? 'Faxriy yorliq' : 'Sertifikat', W / 2, 330);
   x.fillStyle = '#6B6590'; x.font = `600 32px ${body}`; x.fillText('Ushbu sertifikat beriladi', W / 2, 410);
-  x.fillStyle = '#1E1838'; x.font = `600 84px ${head}`; x.fillText(c.name, W / 2, 520);
+  x.fillStyle = '#1E1838'; x.font = `600 84px ${head}`; x.fillText(String(c.name || ''), W / 2, 520, W - 300);
   x.strokeStyle = '#D2CCEC'; x.lineWidth = 3; x.beginPath(); x.moveTo(W / 2 - 420, 555); x.lineTo(W / 2 + 420, 555); x.stroke();
   x.fillStyle = '#1E1838'; x.font = `600 36px ${body}`;
   wrap(x, c.line, W / 2, 630, 1150, 52);
