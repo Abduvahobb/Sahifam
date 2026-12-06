@@ -29,7 +29,15 @@ const t = {
 };
 
 // ---------- Ma'lumotlar ----------
-let catalog = store.cachedCatalog() || { books: [] };
+function validCatalog(value) {
+  if (!value || !Array.isArray(value.books)) return null;
+  const seen = new Set();
+  return {...value, books:value.books.filter(b => {
+    if(!b || typeof b.id !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(b.id) || typeof b.title !== 'string' || !Object.hasOwn(G,b.g) || seen.has(b.id))return false;
+    seen.add(b.id);return true;
+  })};
+}
+let catalog = validCatalog(store.cachedCatalog()) || { books: [] };
 const byId = () => Object.fromEntries(catalog.books.map((b) => [b.id, b]));
 
 // Matn va muqovalar uchun aniq (o'zgarmas) manzil: live.json dagi versiya papkasi
@@ -38,8 +46,8 @@ try { CDN = localStorage.getItem('sahifam:cdn') || LIVE_CDN; } catch (e) {}
 async function loadCatalog() {
   try {
     const r = await fetch('./catalog.json');
-    const local = await r.json();
-    if (!catalog.version || local.version >= catalog.version) catalog = local;
+    const local = r.ok ? validCatalog(await r.json()) : null;
+    if (local && (!catalog.books.length || !catalog.version || local.version >= catalog.version)) { catalog = local; render(); }
   } catch (e) { /* ilova ichidagi ro'yxat har doim bor */ }
   // Eng yangi versiya manzili (jsDelivr'da branch keshlanadi, aniq versiya esa yo'q)
   try {
@@ -48,16 +56,16 @@ async function loadCatalog() {
   } catch (e) { /* internet yo'q */ }
   for (const url of [CDN + '/catalog.json', REMOTE_CATALOG]) {
     try {
-      const remote = await getJson(url);
-      if (remote && remote.books && remote.version > (catalog.version || 0)) { catalog = remote; store.setCachedCatalog(remote); render(); }
+      const remote = validCatalog(await getJson(url));
+      if (remote && remote.books.length && (!catalog.books.length || remote.version > (catalog.version || 0))) { catalog = remote; store.setCachedCatalog(remote); render(); }
       if (remote && remote.books) break;
     } catch (e) { /* keyingisini sinaymiz */ }
   }
 }
 
 const user = () => store.user;
-const pct = (b) => { const p = store.progress(b.id); return p && p.pages ? Math.min(100, Math.round((p.page / p.pages) * 100)) : 0; };
-const coverUrl = (b) => b.cover ? './covers/' + b.id + '.jpg' : '';
+const pct = (b) => { const p = store.progress(b.id); if (!p || !p.pages) return 0; const n = p.mode === 'pdf' && Array.isArray(p.visited) ? p.visited.length : p.page; return Math.max(0, Math.min(100, Math.round((n / p.pages) * 100) || 0)); };
+const coverUrl = (b) => b.cover ? './covers/' + encodeURIComponent(b.id) + '.jpg' : '';
 
 // O'qish kunlari (ketma-ket kunlar seriyasi)
 const DKEY = 'sahifam:days';
@@ -138,11 +146,17 @@ function cover(b, cls = '') {
   const g = G[b.g] || GROUPS[0];
   const img = coverUrl(b);
   return `<div class="cover ${cls}" style="--gc:${g.color};--gs:${g.soft}">
-    ${img ? `<img src="${img}" alt="" loading="lazy" decoding="async" onerror="if(!this.dataset.r){this.dataset.r=1;this.src='${CDN}/covers/${b.id}.jpg'}">` : art(b)}
+    ${art(b)}${img ? `<img src="${esc(img)}" alt="" loading="lazy" decoding="async" data-cover-id="${esc(b.id)}">` : ''}
     <span class="fold"></span>
   </div>`;
 }
 
+document.addEventListener('error', e => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement) || !img.dataset.coverId) return;
+  if (!img.dataset.retried) {img.dataset.retried='1'; img.src=LIVE_CDN+'/covers/'+encodeURIComponent(img.dataset.coverId)+'.jpg';}
+  else img.remove();
+}, true);
 function card(b) {
   const p = pct(b);
   return `<button class="bk ${b.kind === 'audio' ? 'aud' : ''}" data-book="${esc(b.id)}">
@@ -245,7 +259,8 @@ setInterval(() => {
   checkLimit();
 }, 15000);
 function checkLimit() {
-  const lim = par().limit; if (!lim || Date.now() < unlockedUntil || document.querySelector('.limit-wrap')) return false;
+  if (document.querySelector('.limit-wrap')) return true;
+  const lim = par().limit; if (!lim || Date.now() < unlockedUntil) return false;
   if (todaySec() < lim * 60) return false;
   document.querySelectorAll('audio').forEach((a) => a.pause());
   const el = document.createElement('div'); el.className = 'limit-wrap';
@@ -770,6 +785,7 @@ function openAudio(b) {
         <button class="btn ghost" data-p="offline">Oflayn saqlash</button><p class="pl-msg" data-p="msg"></p>
       </div>`;
     const q = (k) => host.querySelector('[data-p="' + k + '"]');
+    q('close').onclick = () => { clearTimeout(sleepT); clearTimeout(saveT); generation++; audio.pause(); audio.src=''; if(objectUrl) URL.revokeObjectURL(objectUrl); audio.remove(); host.remove(); render(); };
     audio.pause(); if(objectUrl) { URL.revokeObjectURL(objectUrl); objectUrl = ''; }
     let cached; try { cached = await idbGet('audio:' + cur.id); } catch(e) {}
     if(token !== generation || !host.isConnected) return;
