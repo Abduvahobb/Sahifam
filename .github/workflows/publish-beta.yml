@@ -16,8 +16,19 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          gh run download 47617058760 -n sahifam-debug-apk -D apk
+          gh run download 47619467704 -n sahifam-debug-apk -D apk
           file="$(find apk -type f -name '*.apk' -print -quit)"
           test -n "$file"
-          cp "$file" Sahifam-v1.1.1-beta.apk
-          gh release create v1.1.1-beta --target 9228370c220fcc03b9d1aa8a9e0da6704b92b6a5 --prerelease --title "Sahifam v1.1.1 beta" --notes "Android debug sinov versiyasi. Rasmiy reliz emas; qurilma sinovi va kontent huquqlari tekshiruvi hali zarur." Sahifam-v1.1.1-beta.apk
+          unzip -t "$file" >/dev/null
+          unzip -Z1 "$file" | grep -E 'res/.*(launcher|mipmap)' > icon-entries.txt || true
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          signer="$(find "$SDK/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          test -n "$signer"
+          "$signer" verify --verbose "$file"
+          aapt="$(dirname "$signer")/aapt"
+          "$aapt" dump badging "$file" > badging.txt
+          cat badging.txt
+          grep -q 'application-icon-' badging.txt
+          python -c 'import re,sys,zipfile; s=open("badging.txt").read(); paths=re.findall(r"application-icon-[0-9]+:\x27([^\x27]+)\x27",s); z=zipfile.ZipFile(sys.argv[1]); assert paths and all(p in z.namelist() for p in paths), paths' "$file"
+          cp "$file" Sahifam-v1.1.1-beta.2.apk
+          gh release create v1.1.1-beta.2 --target 027b0e221c049e0166830c2808e9c93fd310d5ba --prerelease --title "Sahifam v1.1.1 beta 2" --notes "Android debug sinov versiyasi. Rasmiy reliz emas; qurilma sinovi va kontent huquqlari tekshiruvi hali zarur." Sahifam-v1.1.1-beta.2.apk
