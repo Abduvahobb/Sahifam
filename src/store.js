@@ -17,6 +17,22 @@ const data = Object.assign(
   load()
 );
 
+// Keep downloaded files shared; reading history belongs to each local profile.
+const emptyProfile = () => ({ progress: {}, certs: [], audio: {} });
+data.profiles = data.profiles || {};
+if (data.user && !data.user.profileId) {
+  data.user.profileId = 'legacy';
+  data.profiles.legacy = { ...data.user };
+}
+function saveProfile() {
+  if (data.user?.profileId) data.profiles[data.user.profileId] = { ...data.user, progress: data.progress, certs: data.certs, audio: data.audio };
+}
+function selectProfile(id) {
+  saveProfile();
+  const p = data.profiles[id]; if (!p) return false;
+  const { progress = {}, certs = [], audio = {}, ...u } = p;
+  Object.assign(data, { user: u, progress, certs, audio }); persist(); return true;
+}
 async function hashPass(key, password) {
   const text = 'kitobim:' + key + ':' + password;
   try {
@@ -29,6 +45,7 @@ async function hashPass(key, password) {
 }
 
 function persist() {
+  saveProfile();
   try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { console.error('Local storage write failed', e); window.dispatchEvent(new Event('app-storage-error')); }
 }
 
@@ -37,8 +54,11 @@ export const store = {
   setLang(l) { data.lang = l; persist(); },
 
   get user() { return data.user; },
-  setUser(u) { data.user = u; persist(); },
-  logout() { data.user = null; persist(); },
+  setUser(u) { if (!u.profileId) { saveProfile(); const id = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2); data.user = { ...u, profileId: id }; Object.assign(data, emptyProfile()); } else { data.user = u; } persist(); },
+  profiles() { return Object.values(data.profiles).map(({progress, certs, audio, ...u}) => u); },
+  selectProfile,
+  profileKey(key) { const id = data.user?.profileId; return !id || id === 'legacy' ? key : key + ':' + id; },
+  logout() { saveProfile(); data.user = null; Object.assign(data, emptyProfile()); persist(); },
 
   // O'quvchi paroli: shu qurilmada saqlanadi (o'zi emas, faqat izi — sha256).
   // Shu ism bilan birinchi kirishda parol eslab qolinadi, keyingi safar o'sha parol so'raladi.
