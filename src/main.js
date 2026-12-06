@@ -18,6 +18,7 @@ import { Share } from '@capacitor/share';
 import { Capacitor } from '@capacitor/core';
 
 const $app = document.getElementById('app');
+window.addEventListener('app-storage-error', () => toast('Ma’lumot saqlanmadi. Xotirani tekshiring.'));
 const G = Object.fromEntries(GROUPS.map((g) => [g.id, g]));
 
 // O'quvchi uchun matnlar (PDF o'quvchi ham shularni ishlatadi)
@@ -60,19 +61,19 @@ const coverUrl = (b) => b.cover ? './covers/' + b.id + '.jpg' : '';
 
 // O'qish kunlari (ketma-ket kunlar seriyasi)
 const DKEY = 'sahifam:days';
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => dkey();
 function days() { try { return JSON.parse(localStorage.getItem(DKEY) || '[]'); } catch (e) { return []; } }
 function markDay() { const d = days(); if (!d.includes(today())) { d.push(today()); try { localStorage.setItem(DKEY, JSON.stringify(d.slice(-400))); } catch (e) {} } }
 function streak() {
   const set = new Set(days()); let n = 0; const d = new Date();
-  if (!set.has(d.toISOString().slice(0, 10))) d.setDate(d.getDate() - 1);
-  while (set.has(d.toISOString().slice(0, 10))) { n++; d.setDate(d.getDate() - 1); }
+  if (!set.has(dkey(d))) d.setDate(d.getDate() - 1);
+  while (set.has(dkey(d))) { n++; d.setDate(d.getDate() - 1); }
   return n;
 }
 function stats() {
   const r = store.recent();
-  const pages = r.reduce((s, p) => s + (p.page || 0), 0);
-  const done = r.filter((p) => p.pages && p.page >= p.pages - 1).length;
+  const pages = r.reduce((s, p) => s + (p.mode !== 'text' && Array.isArray(p.visited) ? p.visited.length : 0), 0);
+  const done = Object.values(doneMap()).filter((p) => p.k === 'book').length;
   return { started: r.length, pages, done, streak: streak() };
 }
 
@@ -284,7 +285,7 @@ function scrParents() {
       <h2>${esc(u.name)}ning o‘qishi</h2>
       <div class="p-stats"><div><b>${mins(todaySec())}</b><span>bugun</span></div><div><b>${mins(week)}</b><span>shu hafta</span></div><div><b>${monthCount()}</b><span>shu oy tugatgan</span></div></div>
       <div class="p-chart" role="img" aria-label="Oxirgi 7 kunlik o‘qish vaqti">${days.map((x) => `<div><i style="height:${Math.max(3, Math.round((x.s / mx) * 100))}%" title="${mins(x.s)}"></i><span>${x.l}</span></div>`).join('')}</div>
-      <p class="p-sum">Jami: ${kinds.text || 0} ta kitob o‘qildi · ${kinds.audio || 0} ta ertak tinglandi · ${kinds.quiz || 0} ta viktorina · ${earned().length} ta stiker</p>
+      <p class="p-sum">Jami: ${kinds.book || 0} ta kitob o‘qildi · ${kinds.audio || 0} ta ertak tinglandi · ${kinds.quiz || 0} ta viktorina · ${earned().length} ta stiker</p>
       ${last.length ? `<h3>Oxirgi tugatganlari</h3><ul class="p-last">${last.map(([b, x]) => `<li><b>${esc(b.title)}</b><span>${new Date(x.t).getDate()}-${OY[new Date(x.t).getMonth()]}</span></li>`).join('')}</ul>` : ''}
     </section>
     <section class="p-card">
@@ -384,8 +385,9 @@ async function saveGroup(g) {
     const b = list[k]; bar.textContent = `Saqlanmoqda: ${k + 1} / ${list.length}`;
     try {
       if (b.latin || b.kind === 'text') {
-        const key = 'text:' + b.id;
-        if (!(await idbGet(key))) { let r = await fetch(CDN + '/text/' + b.id + '.txt').catch(() => null); if (!r || !r.ok) r = await fetch(LIVE_CDN + '/text/' + b.id + '.txt'); if (r.ok) await idbSet(key, await r.text()); }
+        const key = 'text:' + (catalog.version || 'local') + ':' + b.id;
+        if (!(await idbGet(key))) { let r = await fetch('./text/' + encodeURIComponent(b.id) + '.txt').catch(() => null);
+      if (!r || !r.ok) r = await fetch(CDN + '/text/' + encodeURIComponent(b.id) + '.txt').catch(() => null); if (!r || !r.ok) r = await fetch(LIVE_CDN + '/text/' + b.id + '.txt'); if (r.ok) await idbSet(key, await r.text()); }
       } else await ensureSaved(b);
       ok++;
     } catch (e) { /* keyingisiga o'tamiz */ }
@@ -659,7 +661,7 @@ function read(b) {
   document.body.appendChild(host);
   openReader(host, Object.assign({ color: G[b.g].color }, b), b.title, t, () => {
     host.remove();
-    const p = store.progress(b.id); if (p && p.pages && p.page >= p.pages - 1) markDone(b.id, 'book');
+    const p = store.progress(b.id); if (p && p.mode === 'pdf' && p.pages && Array.isArray(p.visited) && p.visited.length >= p.pages) markDone(b.id, 'book');
     render();
   }, toast);
 }
@@ -681,6 +683,7 @@ function openAudio(b) {
     const e = host.querySelector('[data-p="sleep"]'); if (e) e.textContent = '🌙 Uyqu taymeri: ' + (sleepMin ? sleepMin + ' daqiqa' : 'o‘chiq');
   };
   let saveT = 0;
+  const savePosition = () => { clearTimeout(saveT); if (Number.isFinite(audio.currentTime)) store.setAudioPos(list[idx].id, audio.currentTime); };
   function show() {
     const cur = list[idx]; const g = G[cur.g];
     host.style.setProperty('--gc', g.color); host.style.setProperty('--gs', g.soft);
@@ -701,12 +704,12 @@ function openAudio(b) {
       </div>`;
     const q = (k) => host.querySelector('[data-p="' + k + '"]');
     audio.src = cur.audio;
-    const pos = store.audioPos(cur.id); if (pos) audio.currentTime = pos;
+    const pos = store.audioPos(cur.id); if (pos) audio.addEventListener('loadedmetadata', () => { if (list[idx].id === cur.id && Number.isFinite(audio.duration)) audio.currentTime = Math.min(pos, audio.duration); }, { once: true });
     q('play').onclick = () => { if (audio.paused) audio.play().catch(() => { q('msg').textContent = 'Ovoz yuklanmadi. Internetni tekshiring.'; }); else audio.pause(); };
-    q('prev').onclick = () => { if (idx > 0) { idx--; show(); audio.play().catch(() => {}); } };
-    q('next').onclick = () => { if (idx < list.length - 1) { idx++; show(); audio.play().catch(() => {}); } };
+    q('prev').onclick = () => { if (idx > 0) { savePosition(); idx--; show(); audio.play().catch(() => {}); } };
+    q('next').onclick = () => { if (idx < list.length - 1) { savePosition(); idx++; show(); audio.play().catch(() => {}); } };
     q('seek').oninput = (e) => { if (audio.duration) audio.currentTime = (e.target.value / 1000) * audio.duration; };
-    q('close').onclick = () => { clearTimeout(sleepT); audio.pause(); audio.src = ''; host.remove(); render(); };
+    q('close').onclick = () => { clearTimeout(sleepT); savePosition(); audio.pause(); audio.src = ''; host.remove(); render(); };
     q('sleep').onclick = setSleep;
   }
   audio.addEventListener('play', () => { const e = host.querySelector('[data-p="play"]'); if (e) e.textContent = '❚❚'; });
@@ -718,9 +721,9 @@ function openAudio(b) {
     const s1 = host.querySelector('[data-p="seek"]'); const t1 = host.querySelector('[data-p="t"]');
     if (s1 && audio.duration) s1.value = Math.round((audio.currentTime / audio.duration) * 1000);
     if (t1) t1.textContent = fmt(audio.currentTime);
-    clearTimeout(saveT); saveT = setTimeout(() => store.setAudioPos(list[idx].id, audio.currentTime), 1000);
+    clearTimeout(saveT); const id = list[idx].id, position = audio.currentTime; saveT = setTimeout(() => store.setAudioPos(id, position), 1000);
   });
-  audio.addEventListener('ended', () => { store.setAudioPos(list[idx].id, 0); markDone(list[idx].id, 'audio'); if (idx < list.length - 1) { idx++; show(); audio.play().catch(() => {}); } });
+  audio.addEventListener('ended', () => { clearTimeout(saveT); store.setAudioPos(list[idx].id, 0); markDone(list[idx].id, 'audio'); if (idx < list.length - 1) { idx++; show(); audio.play().catch(() => {}); } });
   show();
   audio.play().catch(() => {});
 }
