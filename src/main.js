@@ -257,19 +257,43 @@ function checkLimit() {
   return true;
 }
 // Ota-ona darvozasi: bola yecha olmaydigan ko'paytirish misoli
+// Device-wide parent PIN: never store the PIN itself.
+const PARENT_PIN = 'sahifam:parent-pin-v1';
+async function parentDigest(pin, salt) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({name:'PBKDF2', salt:new Uint8Array(salt), iterations:210000, hash:'SHA-256'}, key, 256);
+  return Array.from(new Uint8Array(bits)).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
 function parentGate(ok) {
-  const a = 6 + Math.floor(Math.random() * 4), b = 6 + Math.floor(Math.random() * 4);
+  let record; try { record = JSON.parse(localStorage.getItem(PARENT_PIN) || 'null'); } catch(e) { toast('Ota-ona sozlamasi ochilmadi'); return; }
   const el = document.createElement('div'); el.className = 'sheet-wrap in cert-wrap';
   el.innerHTML = `<div class="sheet gate" style="transform:none"><button class="icon-btn close" aria-label="Yopish">${I.close()}</button>
-    <h2>Faqat ota-onalar uchun</h2><p>Davom etish uchun misolni yeching:</p>
-    <div class="g-q">${a} × ${b} = ?</div>
-    <input id="gAns" inputmode="numeric" maxlength="3" autocomplete="off" aria-label="Javob">
-    <button class="btn big" id="gOk">Kirish</button></div>`;
+    <h2>Faqat ota-onalar uchun</h2><p>${record ? 'Ota-ona PIN-kodini kiriting.' : 'Ota-ona uchun yangi 6 xonali PIN-kod belgilang va eslab qoling.'}</p>
+    <input id="gAns" type="password" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="PIN-kod">
+    ${record ? '' : '<input id="gConfirm" type="password" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="PIN-kodni takrorlang" placeholder="PIN-kodni takrorlang">'}
+    <p role="status" id="gMsg"></p><button class="btn big" id="gOk">Kirish</button></div>`;
   document.body.appendChild(el);
-  const inp = el.querySelector('#gAns'); setTimeout(() => inp.focus(), 50);
-  const go = () => { if (+inp.value === a * b) { el.remove(); ok(); } else { inp.value = ''; inp.classList.add('bad'); setTimeout(() => inp.classList.remove('bad'), 500); } };
-  el.querySelector('#gOk').onclick = go; inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
-  el.querySelector('.close').onclick = () => el.remove();
+  const inp = el.querySelector('#gAns'), btn = el.querySelector('#gOk'), msg = el.querySelector('#gMsg');
+  const go = async () => {
+    if(btn.disabled) return;
+    if(!/^\d{6}$/.test(inp.value)) {msg.textContent='6 ta raqam kiriting.';return;}
+    if(record && Date.now() < (record.until || 0)) {msg.textContent='Keyinroq qayta urinib ko‘ring.';return;}
+    btn.disabled = true;
+    try {
+      if (!record) {
+        if(inp.value !== el.querySelector('#gConfirm').value) {msg.textContent='PIN-kodlar mos emas.';return;}
+        const salt = Array.from(crypto.getRandomValues(new Uint8Array(16)));
+        record = {salt, hash:await parentDigest(inp.value,salt), attempts:0, until:0};
+        localStorage.setItem(PARENT_PIN,JSON.stringify(record));
+      } else if(await parentDigest(inp.value,record.salt) !== record.hash) {
+        record.attempts=(record.attempts || 0)+1;
+        if(record.attempts>=5) {record.until=Date.now()+300000;record.attempts=0;}
+        localStorage.setItem(PARENT_PIN,JSON.stringify(record));msg.textContent='PIN-kod noto‘g‘ri.';inp.value='';return;
+      } else {record.attempts=0;record.until=0;localStorage.setItem(PARENT_PIN,JSON.stringify(record));}
+      if(el.isConnected){el.remove();ok();}
+    } catch(e) {msg.textContent='PIN-kodni tekshirib bo‘lmadi.';} finally {btn.disabled=false;}
+  };
+  btn.onclick=go;inp.onkeydown=e=>{if(e.key==='Enter')go();};el.querySelector('.close').onclick=()=>el.remove();
 }
 const mins = (sec) => { const m = Math.round(sec / 60); return m < 60 ? m + ' daq' : Math.floor(m / 60) + ' s ' + (m % 60) + ' d'; };
 function scrParents() {
