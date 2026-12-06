@@ -42,6 +42,7 @@
 - **Planshet va yonga burilgan ekran** uchun moslashgan
 - **Do‘stlarga ulashish** tugmasi, Android **Orqaga** tugmasi to‘g‘ri ishlaydi
 - **Internetsiz** — saqlangan kitoblar internetsiz ochiladi, internet yo‘qligi ekranda ko‘rinadi
+- **Oy yulduzlari** — har oy eng ko‘p o‘qigan 3 bola bosh sahifada (faqat ota-ona ruxsati bilan)
 - **Ota-onalar bo‘limi** — kunlik o‘qish vaqti, 7 kunlik grafik, kunlik cheklov (misol bilan himoyalangan)
 - **61 ta ingliz va rus tilidagi klassika** — Alisa, Piter Pen, Pushkin ertaklari, Kashtanka va boshqalar
 - **Lug‘at** — notanish so‘zni bossang, ma’nosi chiqadi
@@ -49,7 +50,7 @@
 - **Ingliz va rus tilidagi** bolalar kitoblari (Alisa, Piter Pen, Pushkin ertaklari…)
 - **Qidiruv** — kitob yoki muallif nomi bo‘yicha
 - **Qayta o‘rnatmasdan yangilanadi** — dizayn, matnlar va yangi kitoblar ilova ochilganda o‘zi keladi
-- **Reklama yo‘q**, hech qanday ma’lumot yig‘ilmaydi
+- **Reklama yo‘q**, hech qanday ma’lumot faqat ota-ona reytingga ruxsat bersa yuboriladi (ism, viloyat, kitoblar soni)
 
 ## Texnologiyalar
 
