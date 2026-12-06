@@ -1,0 +1,23 @@
+name: Publish verified beta artifact
+on:
+  push:
+    branches: ['fix/quality-2026-12']
+    paths: ['.github/workflows/publish-beta.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download previously successful build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh run download 47617058760 -n sahifam-debug-apk -D apk
+          file="$(find apk -type f -name '*.apk' -print -quit)"
+          test -n "$file"
+          cp "$file" Sahifam-v1.1.1-beta.apk
+          gh release create v1.1.1-beta --target 9228370c220fcc03b9d1aa8a9e0da6704b92b6a5 --prerelease --title "Sahifam v1.1.1 beta" --notes "Android debug sinov versiyasi. Rasmiy reliz emas; qurilma sinovi va kontent huquqlari tekshiruvi hali zarur." Sahifam-v1.1.1-beta.apk
