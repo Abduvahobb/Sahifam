@@ -1,5 +1,5 @@
 name: Yuklab olish sahifasi (Releases)
-# Eng yangi Sahifam APK'ni (imzolangan, Kitobim repozitoriyasida yig'iladi) shu yerning Releases bo'limiga joylaydi
+# Eng yangi Sahifam APK'ni (imzolangan, Kitobim omborida yig'iladi, sahifam-apk branch'ida turadi) shu yerning Releases bo'limiga joylaydi
 on:
   push:
     branches: [main]
@@ -12,19 +12,22 @@ jobs:
     steps:
       - name: Eng yangi APK
         run: |
-          TAG=$(gh api "repos/Abduvahobb/Kitobim/releases?per_page=100" --jq '[.[]|select(.tag_name|startswith("sahifam-v"))|.tag_name]|sort_by(split(".")|map(tonumber? // 0))|last')
-          echo "TAG=$TAG" >> $GITHUB_ENV
+          # Kitobim omboridagi sahifam-apk branch'idan (imzolangan APK va AAB shu yerga qo'yiladi)
+          B=https://raw.githubusercontent.com/Abduvahobb/Kitobim/sahifam-apk
+          V=$(curl -sfL $B/versiya.txt | tr -d '[:space:]')
+          echo "V=$V" >> $GITHUB_ENV
           mkdir out && cd out
-          gh release download "$TAG" --repo Abduvahobb/Kitobim --pattern 'Sahifam.apk' --pattern 'Sahifam.aab'
+          curl -sfL -o Sahifam.apk $B/Sahifam.apk
+          curl -sfL -o Sahifam.aab $B/Sahifam.aab || rm -f Sahifam.aab
           ls -la
       - name: Releases'ga joylash
         run: |
-          V=${TAG#sahifam-}
+          test -n "$V" && test -s out/Sahifam.apk
           gh release view "$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && gh release upload "$V" out/* --clobber --repo "$GITHUB_REPOSITORY" || \
-          gh release create "$V" out/Sahifam.apk out/Sahifam.aab --repo "$GITHUB_REPOSITORY" --latest \
+          gh release create "$V" out/* --repo "$GITHUB_REPOSITORY" --latest \
             --title "Sahifam $V" \
             --notes "📥 Android telefon uchun: **Sahifam.apk** faylini bosing va o'rnating.
 
           Play Market uchun: Sahifam.aab.
 
-          3–14 yoshli bolalar uchun 220 dan ortiq bepul kitob. Muallif: Vahobjonov Abduvahob."
+          3–14 yoshli bolalar uchun 340 dan ortiq bepul kitob va 420 ta ovozli ertak. Muallif: Vahobjonov Abduvahob."
